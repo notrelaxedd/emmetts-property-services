@@ -910,6 +910,49 @@ export type SnowRoute = Base & {
 };
 
 
+// ---------- agent tools (/api/mcp) ----------
+
+export type AgentDraftKind = "quote" | "message";
+export type AgentDraftStatus = "pending_owner" | "approved" | "rejected";
+
+/** A quote or message the outside agent proposed. Never sent by the system; the owner decides. */
+export type AgentDraft = Base & {
+  kind: AgentDraftKind;
+  /** Set null (not cascaded) when the lead or customer is deleted; payload keeps the details. */
+  lead_id: string | null;
+  customer_id: string | null;
+  payload: Record<string, unknown>;
+  status: AgentDraftStatus;
+  decided_at: string | null;
+};
+
+/** One /api/mcp tool call. input_summary holds ids, filters and counts only, never customer records. */
+export type AgentActionLog = Base & {
+  tool: string;
+  input_summary: Record<string, unknown>;
+  row_count: number | null;
+  draft_id: string | null;
+  ok: boolean;
+  /** Short error code when ok = false. */
+  error: string | null;
+};
+
+export type AgentCanQuote = "yes" | "ask_first" | "no";
+
+/** One row of the owner's price sheet for the agent. Prices are dollars; null = not filled in. */
+export type PriceSheetRow = Base & {
+  service: string;
+  /** What a price is per ("visit", "push", "hour", ...), free text. */
+  priced_per: string | null;
+  small_price: number | null;
+  medium_price: number | null;
+  large_price: number | null;
+  minimum_charge: number | null;
+  addon_price: number | null;
+  agent_can_quote: AgentCanQuote;
+  notes: string | null;
+};
+
 // ---------- supabase-js Database generic ----------
 
 type Table<R> = { Row: R; Insert: Partial<R>; Update: Partial<R>; Relationships: [] };
@@ -966,6 +1009,9 @@ export type Database = {
       mow_cuts: Table<MowCut>;
       mow_routes: Table<MowRoute>;
       mow_bills: Table<MowBill>;
+      agent_drafts: Table<AgentDraft>;
+      agent_action_log: Table<AgentActionLog>;
+      price_sheet: Table<PriceSheetRow>;
     };
     Views: {
       /** Crew-safe view of jobs: no prices, no customer phone/email. */

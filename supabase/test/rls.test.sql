@@ -223,7 +223,8 @@ begin
     'jobs', 'job_assignments', 'owner_windows', 'owner_exceptions', 'crew_availability',
     'crew_exceptions', 'approvals', 'ads', 'messages', 'payouts', 'expenses', 'ai_usage',
     'fleet_workers', 'fleet_tasks', 'stripe_events', 'flyer_workers', 'flyer_batches', 'flyer_scans',
-    'customer_interactions', 'crew_jobs', 'sales_reps', 'commission_payouts'
+    'customer_interactions', 'crew_jobs', 'sales_reps', 'commission_payouts',
+    'agent_drafts', 'agent_action_log', 'price_sheet'
   ] loop
     n := tests.count_rows(format('select * from public.%I', t));
     perform tests.check(n <= 0, format('anon reads nothing from %s', t),
@@ -289,7 +290,7 @@ begin
     'quotes', 'quote_items', 'customers', 'leads', 'settings', 'jobs', 'approvals', 'ads',
     'messages', 'expenses', 'ai_usage', 'fleet_workers', 'fleet_tasks', 'stripe_events',
     'owner_windows', 'owner_exceptions', 'flyer_workers', 'flyer_batches', 'flyer_scans', 'customer_interactions',
-    'sales_reps', 'commission_payouts'
+    'sales_reps', 'commission_payouts', 'agent_drafts', 'agent_action_log', 'price_sheet'
   ] loop
     n := tests.count_rows(format('select * from public.%I', t));
     perform tests.check(n <= 0, format('crew reads nothing from %s', t),
@@ -565,8 +566,9 @@ select tests.check(
   'set_updated_at bumps updated_at on update');
 select tests.check(
   (select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and t.tgname = 'set_updated_at') = 35,
-  'set_updated_at is attached to all 35 tables');
+    where n.nspname = 'public' and t.tgname = 'set_updated_at')
+  = (select count(*) from pg_tables where schemaname = 'public'),
+  'set_updated_at is attached to every public table');
 select tests.check(
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity) = 0,
