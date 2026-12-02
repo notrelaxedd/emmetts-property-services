@@ -72,7 +72,17 @@ describe("read tools: happy paths", () => {
       { description: "Leaf Removal", price: 240, status: "priced" },
       { description: "Tree removal (referred)", price: null, status: "referred" },
     ]);
-    expect(body.history.map((h: Json) => h.type)).toEqual(["conversation", "quote_accepted", "quote_sent", "message_sent", "lead_created"]);
+    expect(body.history.map((h: Json) => h.type)).toEqual([
+      "conversation", "message_sent", "quote_accepted", "message_sent", "quote_sent", "message_sent", "lead_created",
+    ]);
+    // Quote messages carry pay links / the Stripe invoice URL: no text at all. Other messages lose their links.
+    const msgs = body.history.filter((h: Json) => h.type === "message_sent");
+    expect(msgs.filter((m: Json) => m.kind === "quote")).toEqual([
+      expect.objectContaining({ subject: null, body: null, text_withheld: "payment message" }),
+      expect.objectContaining({ subject: null, body: null, text_withheld: "payment message" }),
+    ]);
+    expect(msgs.find((m: Json) => m.kind === "custom")).toMatchObject({ subject: "Thanks!", body: "Thanks Maria. Leave us a review: [link removed]" });
+    expect(raw).not.toMatch(/https?:|quote\/pay|invoice/i);
     expect(body.customer_services).toEqual(["Leaf Removal", "Snow removal (per push)"]);
     expectNoSecrets(raw);
   });
@@ -85,6 +95,10 @@ describe("read tools: happy paths", () => {
     expect(Object.keys(byName.body.customers[0]).sort()).toEqual(["address", "has_email", "id", "name", "notes", "phone", "services"]);
     expect((await call(db, "list_customers", { search: "Lakewood" })).body.customers.map((c: Json) => c.id)).toEqual([ID.bob]);
     expect((await call(db, "list_customers", { search: "4405550101" })).body.customers.map((c: Json) => c.id)).toEqual([ID.maria]);
+    expect((await call(db, "list_customers", { search: "555-0101" })).body.customers.map((c: Json) => c.id)).toEqual([ID.maria]);
+    // Digits must be in a row: "450" is scattered through 440-555-0101 but is not in it.
+    expect((await call(db, "list_customers", { search: "450" })).body.customers).toEqual([]);
+    expect((await call(db, "list_customers", { search: "450 Elm St" })).body.customers).toEqual([]);
     const all = await call(db, "list_customers");
     expect(all.body.customers.map((c: Json) => c.id)).toEqual([ID.bob, ID.maria]);
     expectNoSecrets(all.raw + byName.raw);
@@ -238,6 +252,8 @@ describe("input validation (every tool)", () => {
     ["get_schedule", { from: "2026-12-10", to: "2026-12-01" }],
     ["get_schedule", { from: "2026-12-01", to: "2027-01-01" }],
     ["get_schedule", { from: "2026-02-30", to: "2026-03-01" }],
+    ["get_schedule", { from: "0001-01-01", to: "9999-12-31" }],
+    ["get_schedule", { from: "9999-12-30", to: "9999-12-31" }],
     ["list_crew", { extra: true }],
     ["list_snow_pushes", { month: "2026-13" }],
     ["list_snow_pushes", { customer_id: "x" }],
@@ -255,11 +271,14 @@ describe("input validation (every tool)", () => {
   ];
   it.each(bad)("%s rejects %j", async (tool, args) => {
     const db = fixtureDb();
+    const started = Date.now();
     const { isError, body } = await call(db, tool, args);
     expect(isError).toBe(true);
     expect(body.error).toBe("invalid input");
     expect(db.tables.agent_drafts).toHaveLength(0);
     expect(db.tables.agent_action_log.at(-1)).toMatchObject({ tool, ok: false, error: "invalid_input" });
+    expect(db.tables.agent_action_log).toHaveLength(1);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it("every tool is covered by a validation case", () => {
@@ -298,6 +317,19 @@ describe("100-row cap", () => {
     ["get_price_sheet", {}, "rows"],
     ["list_drafts", {}, "drafts"],
   ];
+  it("get_lead history and get_customer jobs are capped at 100", async () => {
+    const db = fixtureDb({
+      customer_interactions: many(150, (i) => ({ customer_id: ID.maria, talked_on: `2026-0${(i % 9) + 1}-1${i % 10}`, category: "x", status: "open" })),
+      jobs: many(150, (i) => ({ id: uuid(6000 + i), customer_id: ID.maria, quote_id: null, status: "done", created_at: `2026-06-01T00:00:${String(i % 60).padStart(2, "0")}Z` })),
+    });
+    const lead = await call(db, "get_lead", { id: ID.leadMaria });
+    expect(lead.body.history).toHaveLength(MAX_ROWS);
+    expect(lead.body.history_truncated).toBe(true);
+    const cust = await call(db, "get_customer", { id: ID.maria });
+    expect(cust.body.jobs).toHaveLength(MAX_ROWS);
+    expect(cust.body.jobs_truncated).toBe(true);
+  });
+
   it.each(cases)("%s %j returns at most 100 rows and says it was truncated", async (tool, args, key) => {
     const db = big();
     // Stay under the rate limit across the cases sharing one db.
@@ -330,6 +362,26 @@ describe("action log and rate limit", () => {
     // Calls older than a minute don't count.
     const old = recent.map((x) => ({ ...x, created_at: new Date(NOW.getTime() - 61_000).toISOString() }));
     expect((await call(fixtureDb({ agent_action_log: old }), "list_crew")).isError).toBe(false);
+  });
+
+  it("calls arriving together can't race past the limit (the log row is written before counting)", async () => {
+    const recent = Array.from({ length: CALLS_PER_MINUTE - 1 }, () => ({ tool: "list_crew", input_summary: {}, ok: true, created_at: new Date(NOW.getTime() - 30_000).toISOString() }));
+    const db = fixtureDb({ agent_action_log: recent });
+    const results = await Promise.all(Array.from({ length: 20 }, () => call(db, "list_crew")));
+    expect(results.filter((r) => !r.isError)).toHaveLength(1);
+    expect(results.filter((r) => r.isError && /rate limited/.test(r.body.error))).toHaveLength(19);
+    // Still exactly one log row per call.
+    expect(db.tables.agent_action_log).toHaveLength(CALLS_PER_MINUTE - 1 + 20);
+  });
+
+  it("refuses to run a tool when the call can't be logged", async () => {
+    const db = fixtureDb();
+    const from = db.from.bind(db);
+    (db as unknown as { from: (t: string) => unknown }).from = (t: string) =>
+      t === "agent_action_log" ? { insert: () => ({ select: () => ({ single: async () => ({ data: null, error: { message: "down" } }) }) }) } : from(t as never);
+    const r = await call(db, "create_message_draft", { customer_id: ID.maria, channel: "text", body: "hi" });
+    expect(r.isError).toBe(true);
+    expect(db.tables.agent_drafts).toHaveLength(0);
   });
 
   it("a database error is a generic tool error and is logged", async () => {

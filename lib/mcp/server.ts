@@ -30,61 +30,96 @@ function inputJsonSchema(t: ToolDef) {
 
 const text = (v: unknown, isError = false): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(v) }], ...(isError ? { isError } : {}) });
 
-async function log(db: Db, row: { tool: string; input_summary: Record<string, unknown>; row_count?: number | null; draft_id?: string | null; ok: boolean; error?: string | null }) {
-  const { error } = await db.from("agent_action_log").insert({
-    tool: row.tool.slice(0, 100),
-    input_summary: row.input_summary,
-    row_count: row.row_count ?? null,
-    draft_id: row.draft_id ?? null,
-    ok: row.ok,
-    error: row.error ?? null,
-  });
-  if (error) console.error("[mcp] action log insert failed:", error.message);
+type LogPatch = { input_summary?: Record<string, unknown>; row_count?: number | null; draft_id?: string | null; ok: boolean; error?: string | null };
+
+/**
+ * Reserve this call's log row BEFORE doing anything else, then count. Inserting first means calls that
+ * arrive together (several requests at once, or a JSON-RPC batch) all see each other, so the limit
+ * can't be raced. Returns the row id, or null when the log can't be written (the call is refused).
+ */
+async function reserve(db: Db, tool: string): Promise<{ id: string; created_at: string } | null> {
+  const { data, error } = await db
+    .from("agent_action_log")
+    .insert({ tool: tool.slice(0, 100), input_summary: {}, ok: false, error: "in_progress" })
+    .select("id, created_at")
+    .single();
+  if (error || !data) {
+    console.error("[mcp] action log insert failed:", error?.message);
+    return null;
+  }
+  return data;
 }
 
-/** Tool calls in the last minute; null when the count can't be read (treated as over the limit). */
-export async function recentCalls(db: Db, now: Date): Promise<number | null> {
-  const since = new Date(now.getTime() - 60_000).toISOString();
-  const { data, error } = await db.from("agent_action_log").select("id").gte("created_at", since).limit(CALLS_PER_MINUTE + 1);
+async function finish(db: Db, logId: string, patch: LogPatch) {
+  const { error } = await db
+    .from("agent_action_log")
+    .update({ ...patch, error: patch.ok ? null : patch.error ?? "error" })
+    .eq("id", logId);
+  if (error) console.error("[mcp] action log update failed:", error.message);
+}
+
+/**
+ * Whether the call logged as `logId` is within the first CALLS_PER_MINUTE calls of the last minute
+ * (oldest first). Calls that arrive together each see the others' rows, and exactly the earliest ones
+ * pass. The window is measured on the database clock (this row's created_at), so server clock skew
+ * can't move it. Null when the log can't be read (the call is refused).
+ */
+export async function withinLimit(db: Db, row: { id: string; created_at: string }): Promise<boolean | null> {
+  const since = new Date(Date.parse(row.created_at) - 60_000).toISOString();
+  const { data, error } = await db
+    .from("agent_action_log")
+    .select("id")
+    .gte("created_at", since)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(CALLS_PER_MINUTE);
   if (error) {
     console.error("[mcp] rate-limit count failed:", error.message);
     return null;
   }
-  return data.length;
+  return data.some((r) => r.id === row.id);
 }
 
-/** Run one tool call: validate, rate-limit, run, log. Never throws. */
+const FAILED = text({ error: "the tool failed; try again later" }, true);
+
+/** Run one tool call: log, rate-limit, validate, run. Never throws. */
 export async function callTool(db: Db, name: string, args: unknown, now = new Date()): Promise<CallToolResult> {
-  const tool = TOOLS.find((t) => t.name === name);
-  if (!tool) {
-    await log(db, { tool: name, input_summary: {}, ok: false, error: "unknown_tool" });
-    return text({ error: `unknown tool: ${name}` }, true);
-  }
-  const calls = await recentCalls(db, now);
-  if (calls === null || calls >= CALLS_PER_MINUTE) {
-    await log(db, { tool: name, input_summary: {}, ok: false, error: "rate_limited" });
-    return text({ error: `rate limited: at most ${CALLS_PER_MINUTE} tool calls a minute, try again shortly` }, true);
-  }
-  const parsed = tool.input.safeParse(args ?? {});
-  if (!parsed.success) {
-    // Paths and messages only, never the values the agent sent.
-    const issues = parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
-    await log(db, { tool: name, input_summary: { invalid_fields: issues.map((i) => i.path || "(root)") }, ok: false, error: "invalid_input" });
-    return text({ error: "invalid input", issues }, true);
-  }
-  const summary = tool.summarize(parsed.data);
+  const reserved = await reserve(db, name);
+  if (!reserved) return FAILED;
+  const logId = reserved.id;
   try {
-    const out = await tool.run(db, parsed.data, { now });
-    await log(db, { tool: name, input_summary: summary, row_count: out.rowCount ?? null, draft_id: out.draftId ?? null, ok: true });
-    return text(out.result);
-  } catch (e) {
-    if (e instanceof ToolInputError) {
-      await log(db, { tool: name, input_summary: summary, ok: false, error: "bad_request" });
-      return text({ error: e.message }, true);
+    if (!(await withinLimit(db, reserved))) {
+      await finish(db, logId, { ok: false, error: "rate_limited" });
+      return text({ error: `rate limited: at most ${CALLS_PER_MINUTE} tool calls a minute, try again shortly` }, true);
     }
+    const tool = TOOLS.find((t) => t.name === name);
+    if (!tool) {
+      await finish(db, logId, { ok: false, error: "unknown_tool" });
+      return text({ error: `unknown tool: ${name}` }, true);
+    }
+    const parsed = tool.input.safeParse(args ?? {});
+    if (!parsed.success) {
+      // Paths and messages only, never the values the agent sent.
+      const issues = parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+      await finish(db, logId, { input_summary: { invalid_fields: issues.map((i) => i.path || "(root)") }, ok: false, error: "invalid_input" });
+      return text({ error: "invalid input", issues }, true);
+    }
+    const summary = tool.summarize(parsed.data);
+    try {
+      const out = await tool.run(db, parsed.data, { now });
+      await finish(db, logId, { input_summary: summary, row_count: out.rowCount ?? null, draft_id: out.draftId ?? null, ok: true });
+      return text(out.result);
+    } catch (e) {
+      if (e instanceof ToolInputError) {
+        await finish(db, logId, { input_summary: summary, ok: false, error: "bad_request" });
+        return text({ error: e.message }, true);
+      }
+      throw e;
+    }
+  } catch (e) {
     console.error(`[mcp] ${name} failed:`, e instanceof DbError ? e.message : e);
-    await log(db, { tool: name, input_summary: summary, ok: false, error: e instanceof DbError ? "database_error" : "internal_error" });
-    return text({ error: "the tool failed; try again later" }, true);
+    await finish(db, logId, { ok: false, error: e instanceof DbError ? "database_error" : "internal_error" });
+    return FAILED;
   }
 }
 

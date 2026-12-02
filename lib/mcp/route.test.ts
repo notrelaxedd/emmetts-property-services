@@ -75,6 +75,41 @@ describe("/api/mcp auth", () => {
     expect(GET().status).toBe(405);
   });
 
+  it("413 for an oversized body sent without Content-Length (counted as read)", async () => {
+    const big = new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad: "x".repeat(300 * 1024) } }));
+    const stream = new ReadableStream({
+      start(c) {
+        for (let i = 0; i < big.length; i += 16384) c.enqueue(big.slice(i, i + 16384));
+        c.close();
+      },
+    });
+    const req = new Request("https://www.eodlawns.com/api/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...auth },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect(req.headers.get("content-length")).toBeNull();
+    expect((await POST(req)).status).toBe(413);
+  });
+
+  it("400 for a JSON-RPC batch (one message per request)", async () => {
+    const call = { jsonrpc: "2.0", method: "tools/call", params: { name: "list_crew", arguments: {} } };
+    const res = await POST(rpc([{ ...call, id: 1 }, { ...call, id: 2 }], auth));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toMatch(/batch/);
+    expect(state.db!.tables.agent_action_log).toHaveLength(0);
+  });
+
+  it("400 for a body that isn't JSON", async () => {
+    const req = new Request("https://www.eodlawns.com/api/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...auth },
+      body: "{not json",
+    });
+    expect((await POST(req)).status).toBe(400);
+  });
+
   it("413 for an oversized body", async () => {
     const res = await POST(rpc(listTools, { ...auth, "content-length": String(2 * 1024 * 1024) }));
     expect(res.status).toBe(413);

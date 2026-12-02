@@ -43,15 +43,31 @@ export function chunks<T>(items: T[], size = 100): T[][] {
 
 export const unique = <T,>(xs: (T | null | undefined)[]): T[] => Array.from(new Set(xs.filter((x): x is T => x != null)));
 
-/** Rows of `table` whose `col` is in `ids`, fetched in chunks. `build` adds the select + extra filters. */
+/** PostgREST returns at most this many rows per request (Supabase default max_rows). */
+export const PAGE = 1000;
+/** Safety stop for one chunk: past this many pages the data is too big for an agent tool. */
+const MAX_PAGES = 20;
+
+/**
+ * Rows whose key is in `ids`: chunked (URL length) and paged by PAGE (PostgREST's row cap), so no
+ * row is silently dropped. `build` returns the filtered query; it must order by a unique column
+ * (`.order("id")`) so pages don't overlap.
+ */
 export async function selectIn<R>(
-  db: Db,
+  _db: Db,
   where: string,
   ids: string[],
-  build: (chunk: string[]) => PromiseLike<Res<R[]>>,
+  build: (chunk: string[]) => { range(from: number, to: number): PromiseLike<Res<R[]>> },
 ): Promise<R[]> {
   const out: R[] = [];
-  for (const c of chunks(unique(ids))) out.push(...(must(where, await build(c)) ?? []));
+  for (const c of chunks(unique(ids))) {
+    for (let page = 0; ; page++) {
+      if (page >= MAX_PAGES) throw new DbError(where, `more than ${MAX_PAGES * PAGE} rows`);
+      const rows = must(where, await build(c).range(page * PAGE, page * PAGE + PAGE - 1)) ?? [];
+      out.push(...rows);
+      if (rows.length < PAGE) break;
+    }
+  }
   return out;
 }
 

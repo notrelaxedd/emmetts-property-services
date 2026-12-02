@@ -163,7 +163,10 @@ export function fixtureTables(): FakeTables {
       { customer_id: ID.maria, talked_on: "2026-11-25", category: "Snow plowing", price: 40, notes: "Wants per push", follow_up_on: null, status: "open" },
     ],
     messages: [
-      { customer_id: ID.maria, created_at: "2026-10-03T12:00:00Z", channel: "email", kind: "quote", status: "sent", subject: "Your quote", body: "Hi Maria", sent_at: "2026-10-03T12:00:00Z" },
+      // What lib/ops/handlers/quote.ts really stores: the pay link and the Stripe invoice URL as the body.
+      { customer_id: ID.maria, created_at: "2026-10-03T12:00:00Z", channel: "email", kind: "quote", status: "sent", subject: "Your quote", body: "Hi Maria\n\nPay securely online: https://www.eodlawns.com/quote/pay/abc", sent_at: "2026-10-03T12:00:00Z" },
+      { customer_id: ID.maria, created_at: "2026-10-03T13:00:00Z", channel: "email", kind: "quote", status: "sent", subject: "Stripe invoice for $240", body: SECRETS.invoiceUrl, sent_at: null },
+      { customer_id: ID.maria, created_at: "2026-10-05T12:00:00Z", channel: "email", kind: "custom", status: "sent", subject: "Thanks!", body: "Thanks Maria. Leave us a review: https://g.page/r/xyz", sent_at: "2026-10-05T12:00:00Z" },
     ],
     snow_settings: [{ id: SNOW_SETTINGS_ID, default_per_push: 35 }],
     snow_customers: [{ id: ID.snowMaria, customer_id: ID.maria, plan: "per_push", per_push_price: 45, active: true, notes: "Long drive", pay_method: "card" }],

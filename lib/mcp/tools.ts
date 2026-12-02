@@ -11,9 +11,9 @@
  */
 import { z } from "zod";
 import type { Db } from "@/lib/ops/types";
-import { addDays, dateRange, localDate, localTime, zonedToUtc } from "@/lib/scheduler/time";
+import { addDays, localDate, localTime, zonedToUtc } from "@/lib/scheduler/time";
 import { SNOW_SETTINGS_ID, type AssignmentStatus } from "@/lib/db/types";
-import { MAX_ROWS, ToolInputError, cap, likeEscape, must, selectIn, unique } from "./db";
+import { MAX_ROWS, PAGE, ToolInputError, cap, likeEscape, must, selectIn, unique } from "./db";
 
 export type ToolContext = { now: Date };
 export type ToolOutput = { result: unknown; rowCount?: number; draftId?: string };
@@ -46,7 +46,8 @@ const limit = z.number().int().min(1).max(MAX_ROWS).optional().describe(`Max row
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "expected YYYY-MM-DD")
-  .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s), "not a real date");
+  .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s), "not a real date")
+  .refine((s) => s >= "2000-01-01" && s <= "2100-12-31", "date must be between 2000 and 2100");
 const LEAD_STATUSES = ["new", "quoting", "quoted", "won", "lost", "spam"] as const;
 const DRAFT_STATUSES = ["pending_owner", "approved", "rejected"] as const;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -60,6 +61,22 @@ const DAY_MS = 86_400_000;
 const dateInstant = (d: string) => zonedToUtc(d, "12:00").toISOString();
 const maxIso = (xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x).sort().at(-1) ?? null;
 const clip = (s: string | null, n: number) => (s && s.length > n ? `${s.slice(0, n)}…` : s);
+
+const URL_RE = /\b(?:https?:\/\/|www\.)\S+/gi;
+/** Message kinds whose text carries payment links (Stripe invoice URL, /quote/pay link, card link). */
+const PAYMENT_KINDS = new Set(["quote"]);
+/**
+ * What the agent may see of a stored message. Quote / payment messages: nothing (their bodies are
+ * Stripe invoice and pay links). Everything else: subject and body with every link removed, since a
+ * link in a message we sent can be a payment link.
+ */
+function messageText(m: { kind: string; subject: string | null; body: string | null }) {
+  if (PAYMENT_KINDS.has(m.kind) || /stripe|\/quote\/pay\b/i.test(`${m.subject ?? ""} ${m.body ?? ""}`)) {
+    return { subject: null, body: null, text_withheld: "payment message" };
+  }
+  const strip = (t: string | null) => (t ? t.replace(URL_RE, "[link removed]") : t);
+  return { subject: strip(m.subject), body: clip(strip(m.body), 500) };
+}
 
 // ---------- shared lookups ----------
 
@@ -80,7 +97,7 @@ function customerOut(c: CustomerRow, services?: string[]) {
 
 async function customersById(db: Db, ids: string[]): Promise<Map<string, CustomerRow>> {
   const rows = await selectIn<CustomerRow>(db, "customers", ids, (c) =>
-    db.from("customers").select("id, name, address, phone, notes, email").in("id", c),
+    db.from("customers").select("id, name, address, phone, notes, email").in("id", c).order("id"),
   );
   return new Map(rows.map((r) => [r.id, r]));
 }
@@ -96,7 +113,7 @@ async function quoteLines(db: Db, quoteIds: string[]): Promise<Map<string, strin
     db,
     "quote_items",
     quoteIds,
-    (c) => db.from("quote_items").select("quote_id, description, status, sort_order").in("quote_id", c),
+    (c) => db.from("quote_items").select("quote_id, description, status, sort_order").in("quote_id", c).order("id"),
   );
   const out = new Map<string, string[]>();
   for (const it of items.filter((i) => BILLED_ITEM(i.status)).sort((a, b) => a.sort_order - b.sort_order)) {
@@ -112,20 +129,20 @@ type Recurring =
 /** customer_id -> services they have had (accepted quotes) plus recurring snow / mowing. */
 async function customerServices(db: Db, customerIds: string[]) {
   const quotes = await selectIn<{ id: string; customer_id: string; status: string }>(db, "quotes", customerIds, (c) =>
-    db.from("quotes").select("id, customer_id, status").in("customer_id", c).eq("status", "accepted"),
+    db.from("quotes").select("id, customer_id, status").in("customer_id", c).order("id").eq("status", "accepted"),
   );
   const lines = await quoteLines(db, quotes.map((q) => q.id));
   const snow = await selectIn<{ customer_id: string; active: boolean; per_push_price: number | null; notes: string | null }>(
     db,
     "snow_customers",
     customerIds,
-    (c) => db.from("snow_customers").select("customer_id, active, per_push_price, notes").in("customer_id", c),
+    (c) => db.from("snow_customers").select("customer_id, active, per_push_price, notes").in("customer_id", c).order("id"),
   );
   const mow = await selectIn<{ customer_id: string; active: boolean; frequency: string; price: number; notes: string | null }>(
     db,
     "mow_customers",
     customerIds,
-    (c) => db.from("mow_customers").select("customer_id, active, frequency, price, notes").in("customer_id", c),
+    (c) => db.from("mow_customers").select("customer_id, active, frequency, price, notes").in("customer_id", c).order("id"),
   );
   const out = new Map<string, { services: string[]; recurring: Recurring[] }>();
   const get = (cid: string) => {
@@ -168,13 +185,13 @@ const LEAD_COLS = "id, created_at, customer_id, source, status, requested_servic
 async function lastContacts(db: Db, leads: LeadRow[]): Promise<Map<string, string>> {
   const custIds = leads.map((l) => l.customer_id);
   const quotes = await selectIn<{ lead_id: string; sent_at: string | null }>(db, "quotes", leads.map((l) => l.id), (c) =>
-    db.from("quotes").select("lead_id, sent_at").in("lead_id", c),
+    db.from("quotes").select("lead_id, sent_at").in("lead_id", c).order("id"),
   );
   const talks = await selectIn<{ customer_id: string; talked_on: string }>(db, "customer_interactions", custIds, (c) =>
-    db.from("customer_interactions").select("customer_id, talked_on").in("customer_id", c),
+    db.from("customer_interactions").select("customer_id, talked_on").in("customer_id", c).order("id"),
   );
   const msgs = await selectIn<{ customer_id: string; sent_at: string | null }>(db, "messages", custIds, (c) =>
-    db.from("messages").select("customer_id, sent_at").in("customer_id", c).eq("status", "sent"),
+    db.from("messages").select("customer_id, sent_at").in("customer_id", c).order("id").eq("status", "sent"),
   );
   const byCustomer = new Map<string, string[]>();
   const push = (k: string, v: string | null) => v && byCustomer.set(k, [...(byCustomer.get(k) ?? []), v]);
@@ -301,7 +318,7 @@ const getLead = defineTool({
       db,
       "quote_items",
       quotes.map((q) => q.id),
-      (c) => db.from("quote_items").select("quote_id, description, price, status, sort_order").in("quote_id", c),
+      (c) => db.from("quote_items").select("quote_id, description, price, status, sort_order").in("quote_id", c).order("id"),
     );
     const talks = must(
       "customer_interactions",
@@ -334,8 +351,7 @@ const getLead = defineTool({
     }
     for (const t of talks)
       history.push({ at: dateInstant(t.talked_on), type: "conversation", date: t.talked_on, about: t.category, price_given: t.price, notes: t.notes, follow_up_on: t.follow_up_on, status: t.status });
-    for (const m of msgs)
-      history.push({ at: m.sent_at ?? m.created_at, type: `message_${m.status}`, channel: m.channel, kind: m.kind, subject: m.subject, body: clip(m.body, 500) });
+    for (const m of msgs) history.push({ at: m.sent_at ?? m.created_at, type: `message_${m.status}`, channel: m.channel, kind: m.kind, ...messageText(m) });
     for (const d of drafts) history.push({ at: d.created_at, type: "agent_draft", draft_id: d.id, kind: d.kind, status: d.status });
     history.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
     const h = cap(history);
@@ -386,10 +402,20 @@ const listCustomers = defineTool({
       const queries = [
         db.from("customers").select(COLS).ilike("name", text).limit(MAX_ROWS + 1),
         db.from("customers").select(COLS).ilike("address", text).limit(MAX_ROWS + 1),
-        db.from("customers").select(COLS).ilike("phone", digits.length >= 3 ? `%${digits.split("").join("%")}%` : text).limit(MAX_ROWS + 1),
       ];
+      // A phone-looking search ("440 555-0101", "5550101") matches the digits in a row, whatever the
+      // phone's formatting. The LIKE only narrows candidates; the digit check below decides.
+      const phoneLike = digits.length >= 3 && /^[\d\s().+-]+$/.test(i.search);
+      if (phoneLike) queries.push(db.from("customers").select(COLS).ilike("phone", `%${digits.split("").join("%")}%`).limit(PAGE));
+      else queries.push(db.from("customers").select(COLS).ilike("phone", text).limit(MAX_ROWS + 1));
       const byId = new Map<string, C>();
-      for (const res of await Promise.all(queries)) for (const c of must("customers", res) as C[]) byId.set(c.id, c);
+      const results = await Promise.all(queries);
+      for (let n = 0; n < results.length; n++) {
+        for (const c of must("customers", results[n]) as C[]) {
+          if (n === 2 && phoneLike && !(c.phone ?? "").replace(/\D/g, "").includes(digits)) continue;
+          byId.set(c.id, c);
+        }
+      }
       found = Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
     }
     const { rows, truncated } = cap(found, want);
@@ -461,7 +487,7 @@ const getSchedule = defineTool({
     .object({ from: isoDate.describe("First day, YYYY-MM-DD"), to: isoDate.describe("Last day, YYYY-MM-DD") })
     .strict()
     .refine((v) => v.to >= v.from, { message: "to must be on or after from", path: ["to"] })
-    .refine((v) => dateRange(v.from, v.to).length <= MAX_SCHEDULE_DAYS, { message: `range is more than ${MAX_SCHEDULE_DAYS} days`, path: ["to"] }),
+    .refine((v) => (Date.parse(`${v.to}T00:00:00Z`) - Date.parse(`${v.from}T00:00:00Z`)) / DAY_MS + 1 <= MAX_SCHEDULE_DAYS, { message: `range is more than ${MAX_SCHEDULE_DAYS} days`, path: ["to"] }),
   summarize: (i) => ({ from: i.from, to: i.to }),
   async run(db, i) {
     const start = zonedToUtc(i.from, "00:00").toISOString();
@@ -480,9 +506,9 @@ const getSchedule = defineTool({
     const { rows, truncated } = cap(jobs);
     const [customers, lines] = await Promise.all([customersById(db, rows.map((j) => j.customer_id)), quoteLines(db, unique(rows.map((j) => j.quote_id)))]);
     const assigns = await selectIn<{ job_id: string; crew_id: string; status: string }>(db, "job_assignments", rows.map((j) => j.id), (c) =>
-      db.from("job_assignments").select("job_id, crew_id, status").in("job_id", c).in("status", HOLDING),
+      db.from("job_assignments").select("job_id, crew_id, status").in("job_id", c).order("id").in("status", HOLDING),
     );
-    const crew = await selectIn<{ id: string; name: string }>(db, "profiles", assigns.map((a) => a.crew_id), (c) => db.from("profiles").select("id, name").in("id", c));
+    const crew = await selectIn<{ id: string; name: string }>(db, "profiles", assigns.map((a) => a.crew_id), (c) => db.from("profiles").select("id, name").in("id", c).order("id"));
     const crewName = new Map(crew.map((p) => [p.id, p.name]));
     const out = rows.map((j) => {
       const c = customers.get(j.customer_id);
@@ -528,13 +554,13 @@ const listCrew = defineTool({
     const { rows, truncated } = cap(people);
     const ids = rows.map((p) => p.id);
     const hours = await selectIn<{ crew_id: string; weekday: number; start_time: string; end_time: string }>(db, "crew_availability", ids, (c) =>
-      db.from("crew_availability").select("crew_id, weekday, start_time, end_time").in("crew_id", c),
+      db.from("crew_availability").select("crew_id, weekday, start_time, end_time").in("crew_id", c).order("id"),
     );
     const exc = await selectIn<{ crew_id: string; date_from: string; date_to: string; start_time: string | null; end_time: string | null; kind: string; status: string; note: string | null }>(
       db,
       "crew_exceptions",
       ids,
-      (c) => db.from("crew_exceptions").select("crew_id, date_from, date_to, start_time, end_time, kind, status, note").in("crew_id", c).gte("date_to", today),
+      (c) => db.from("crew_exceptions").select("crew_id, date_from, date_to, start_time, end_time, kind, status, note").in("crew_id", c).order("id").gte("date_to", today),
     );
     const out = rows.map((p) => ({
       id: p.id,
@@ -577,7 +603,7 @@ const listSnowPushes = defineTool({
     .strict(),
   summarize: (i) => ({ customer_id: i.customer_id ?? null, month: i.month ?? null }),
   async run(db, i) {
-    const SCAN = 2000;
+    const SCAN = PAGE; // one PostgREST page; scan_limited says when there were more
     let scIds: string[] | null = null;
     if (i.customer_id) {
       const sc = must("snow_customers", await db.from("snow_customers").select("id").eq("customer_id", i.customer_id));
@@ -593,7 +619,7 @@ const listSnowPushes = defineTool({
     }
     const pushes = must("snow_pushes", await q.limit(SCAN));
     const scs = await selectIn<{ id: string; customer_id: string; per_push_price: number | null }>(db, "snow_customers", pushes.map((p) => p.snow_customer_id), (c) =>
-      db.from("snow_customers").select("id, customer_id, per_push_price").in("id", c),
+      db.from("snow_customers").select("id, customer_id, per_push_price").in("id", c).order("id"),
     );
     const scById = new Map(scs.map((s) => [s.id, s]));
     const settings = must("snow_settings", await db.from("snow_settings").select("default_per_push").eq("id", SNOW_SETTINGS_ID).maybeSingle());

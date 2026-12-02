@@ -15,9 +15,11 @@ the schedule, touch payments, or update or delete anything.
     answers 503 and does nothing.
 - **Limits:**
   - 60 tool calls a minute, counted in `agent_action_log`. This limit holds across all serverless
-    instances.
+    instances. Each call writes its log row before it runs, so calls sent at the same moment can't
+    get past the limit together.
+  - One JSON-RPC message per request; batches get a 400.
   - 120 requests a minute per IP, checked before the token in each instance's memory.
-  - Request bodies up to 256 KB.
+  - Request bodies up to 256 KB, counted as the body is read.
   - At most 100 rows per tool.
 - **Database access:** the route uses the service-role Supabase client (`lib/supabase/admin.ts`,
   server-only). Nothing reaches the browser bundle.
@@ -48,6 +50,8 @@ the schedule, touch payments, or update or delete anything.
 - crew pay or crew contact details
 - unsubscribe and respond tokens
 - photo paths
+- the text of quote messages (it holds pay links and the Stripe invoice URL)
+- links in any other message (they are replaced with `[link removed]`)
 
 Every tool call writes one row to `agent_action_log`. The row holds the tool name, an input summary
 (ids, filters and counts only, never names or message text), the row count or draft id, and
