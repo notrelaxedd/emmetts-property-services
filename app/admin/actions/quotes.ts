@@ -313,7 +313,7 @@ export async function recordCashOrCheckPayment(quoteId: string, input: OfflinePa
       recordedBy: actorOf(session),
     })
     revalidateQuote(id)
-    return { ok: true, message: `${parsed.data.method === "cash" ? "Cash" : "Check"} payment recorded; the job is ready to schedule` }
+    return { ok: true, message: `${parsed.data.method === "cash" ? "Cash" : "Check"} payment recorded; the job is marked paid` }
   } catch (e) {
     return { ok: false, error: errorMessage(e) }
   }

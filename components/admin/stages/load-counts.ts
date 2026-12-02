@@ -65,7 +65,6 @@ export async function loadFrontPage(now: Date = new Date()): Promise<FrontPageDa
     jobs,
     paidThisWeek,
     unpaidAccepted,
-    doneUnpaidJobs,
     crew,
     crewBlocks,
     weekendExceptions,
@@ -84,7 +83,6 @@ export async function loadFrontPage(now: Date = new Date()): Promise<FrontPageDa
         guard(db.from("jobs").select("customer_id,status,start_at").not("status", "in", "(done,cancelled)").order("start_at", { ascending: true, nullsFirst: true })),
         guard(db.from("quotes").select("price_total").gte("paid_at", weekFrom)),
         guard(db.from("quotes").select("id,customer_id,price_total").eq("status", "accepted").is("paid_at", null)),
-        guard(db.from("jobs").select("quote_id,customer_id,completed_at").eq("status", "done").eq("paid", false).order("completed_at", { ascending: false })),
         guard(db.from("profiles").select("id").eq("role", "crew").is("removed_at", null).eq("paused", false)),
         guard(db.from("crew_availability").select("*")),
         guard(db.from("crew_exceptions").select("*").eq("status", "approved").lte("date_from", sun).gte("date_to", sat)),
@@ -93,7 +91,7 @@ export async function loadFrontPage(now: Date = new Date()): Promise<FrontPageDa
         guard(getSettings(db)),
         guard(db.from("approvals").select("id", { count: "exact", head: true }).eq("status", "pending")),
       ])
-    : Array.from({ length: 15 }, () => null)
+    : Array.from({ length: 14 }, () => null)
 
   type R<T> = Res<T[]>
   const adRows = rows(ads as R<{ status: string }>)
@@ -102,18 +100,13 @@ export async function loadFrontPage(now: Date = new Date()): Promise<FrontPageDa
   const jobRows = rows(jobs as R<{ customer_id: string; status: string }>)
   const paidRows = rows(paidThisWeek as R<{ price_total: number }>)
   const acceptedRows = rows(unpaidAccepted as R<{ id: string; customer_id: string; price_total: number }>)
-  const doneRows = rows(doneUnpaidJobs as R<{ quote_id: string | null; customer_id: string }>)
   const crewRows = rows(crew as R<{ id: string }>)
   const blockRows = rows(crewBlocks as R<CrewAvailability>)
   const exceptionRows = rows(weekendExceptions as R<CrewException>)
   const workerRows = rows(workers as R<{ last_heartbeat: string | null }>)
 
-  // Money: a done job whose quote the customer confirmed and hasn't paid yet.
-  const acceptedById = new Map(acceptedRows.map((q) => [q.id, q]))
-  const toCollect = doneRows
-    .map((j) => (j.quote_id ? acceptedById.get(j.quote_id) : undefined))
-    .filter((q): q is { id: string; customer_id: string; price_total: number } => !!q)
-  const toCollectUnique = Array.from(new Map(toCollect.map((q) => [q.id, q])).values())
+  // Money: every quote the customer confirmed and hasn't paid yet (the inbox counts the same).
+  const toCollectUnique = acceptedRows
 
   const peopleIds = {
     // Jobs: requests still being estimated first, then jobs by day.

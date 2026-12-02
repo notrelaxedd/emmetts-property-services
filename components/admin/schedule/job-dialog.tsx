@@ -36,6 +36,7 @@ import { BASIS_LABEL, hrs, isGoing, usd } from "@/lib/schedule/money"
 import { cn } from "@/lib/utils"
 import { zonedToUtc } from "@/lib/scheduler/time"
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS } from "@/lib/ops/payment-methods"
+import { CollectActions } from "@/components/admin/stages/collect-actions"
 import { CrewPicker } from "./crew-picker"
 import { CREW_ANSWER, fmtDuration, fmtMinutes, fmtPhone, hhmm, LOCKED_STATUSES, STATUS_LABEL, telHref } from "./status"
 import type { ScheduleDay, ScheduleJob } from "./types"
@@ -311,15 +312,16 @@ export function JobDialog({
             </form>
           ) : null}
 
-          {job.status === "done" && unpaid && job.quote ? (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-amber-400 bg-amber-100 p-3 text-sm text-amber-950">
+          {unpaid && job.quote && job.status !== "cancelled" ? (
+            <div className="grid gap-2 rounded-md border border-amber-400 bg-amber-100 p-3 text-sm text-amber-950">
               <p>
-                <span className="font-semibold">Collect {money(job.quote.priceTotal)}</span>
+                <span className="font-semibold">
+                  {job.status === "done" ? "Collect" : "Not paid yet:"} {money(job.quote.priceTotal)}
+                </span>
                 {job.quote.paymentMethod ? ` by ${PAYMENT_METHOD_LABEL[job.quote.paymentMethod].toLowerCase()}` : ""}.
+                {job.status === "done" ? "" : " Already paid? Record it here."}
               </p>
-              <Button asChild size="sm">
-                <Link href={`/admin/quotes/${job.quote.id}`}>Record payment</Link>
-              </Button>
+              <CollectActions quoteId={job.quote.id} customerName={job.customerName} amount={job.quote.priceTotal} email={job.email} />
             </div>
           ) : null}
 
