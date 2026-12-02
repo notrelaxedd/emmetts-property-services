@@ -18,10 +18,12 @@
     "test:db": "bash supabase/test/run.sh",
     "test:e2e": "playwright test",
     "db:types": "echo 'Types are hand-maintained in lib/db/types.ts; keep migrations in sync.'",
-    "fleet:local": "node --env-file=fleet/.env node_modules/tsx/dist/cli.mjs fleet/worker.ts"
+    "fleet:local": "node --env-file=fleet/.env node_modules/tsx/dist/cli.mjs fleet/worker.ts",
+    "mcp:smoke": "tsx scripts/mcp-smoke.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@radix-ui/react-checkbox": "^1.4.0",
     "@radix-ui/react-dialog": "^1.1.23",
     "@radix-ui/react-dropdown-menu": "^2.2.0",
