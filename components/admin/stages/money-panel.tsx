@@ -37,34 +37,38 @@ async function load(today: string) {
 
   const [paid, doneUnpaid, completed, owed, expenses, customerList] = await Promise.all([
     db.from("quotes").select(quoteCols).gte("paid_at", fromIso).lt("paid_at", toIso).order("paid_at", { ascending: false }),
-    db.from("jobs").select(jobCols).eq("status", "done").eq("paid", false).order("completed_at", { ascending: false }).limit(200),
+    // Every confirmed quote not paid yet (the same list the inbox counts), whatever state its job is in.
+    db.from("quotes").select(quoteCols).eq("status", "accepted").is("paid_at", null).order("created_at", { ascending: false }).limit(200),
     db.from("jobs").select(jobCols).eq("status", "done").gte("completed_at", fromIso).lt("completed_at", toIso),
     db.from("payouts").select("amount").is("paid_cash_at", null),
     db.from("expenses").select("id,date,category,amount,note").gte("date", monday).lt("date", addDays(monday, 7)).order("date", { ascending: false }),
     db.from("customers").select("id,name,address").order("name", { ascending: true }).limit(2000),
   ])
   const paidRows = (check(paid, "paid this week") ?? []) as QuoteRow[]
-  const doneRows = (check(doneUnpaid, "done unpaid") ?? []) as JobRow[]
+  const unpaidRows = (check(doneUnpaid, "confirmed unpaid") ?? []) as QuoteRow[]
   const completedRows = (check(completed, "done this week") ?? []) as JobRow[]
   const expenseRows = (check(expenses, "expenses") ?? []).map((e) => ({ ...e, amount: Number(e.amount) }))
 
-  // To collect: a done job whose quote the customer confirmed (accepted) and hasn't paid yet.
-  const unpaidQuoteIds = Array.from(new Set(doneRows.map((j) => j.quote_id).filter((q): q is string => !!q)))
   const extraQuoteIds = completedRows.map((j) => j.quote_id).filter((q): q is string => !!q && !paidRows.some((p) => p.id === q))
-  const lookupIds = Array.from(new Set([...unpaidQuoteIds, ...extraQuoteIds]))
-  const [moreQuotes, payouts] = await Promise.all([
-    lookupIds.length ? db.from("quotes").select(`${quoteCols},status`).in("id", lookupIds) : Promise.resolve({ data: [], error: null }),
+  const unpaidIds = unpaidRows.map((q) => q.id)
+  const [moreQuotes, payouts, unpaidJobs] = await Promise.all([
+    extraQuoteIds.length ? db.from("quotes").select(quoteCols).in("id", Array.from(new Set(extraQuoteIds))) : Promise.resolve({ data: [], error: null }),
     completedRows.length ? db.from("payouts").select("job_id,amount").in("job_id", completedRows.map((j) => j.id)) : Promise.resolve({ data: [], error: null }),
+    unpaidIds.length ? db.from("jobs").select(jobCols).in("quote_id", unpaidIds) : Promise.resolve({ data: [], error: null }),
   ])
-  const quoteRows = (check(moreQuotes, "collect quotes") ?? []) as (QuoteRow & { status: string })[]
-  const quoteById = new Map(quoteRows.map((q) => [q.id, q]))
-  const seen = new Set<string>()
-  const toCollect = doneRows
-    .map((j) => ({ job: j, quote: j.quote_id ? quoteById.get(j.quote_id) : undefined }))
-    .filter((r): r is { job: JobRow; quote: QuoteRow & { status: string } } => {
-      if (!r.quote || r.quote.status !== "accepted" || r.quote.paid_at || seen.has(r.quote.id)) return false
-      seen.add(r.quote.id)
-      return true
+  const quoteRows = (check(moreQuotes, "done quotes") ?? []) as QuoteRow[]
+  const jobByQuote = new Map<string, JobRow>()
+  for (const j of (check(unpaidJobs, "unpaid jobs") ?? []) as JobRow[]) if (j.quote_id && !jobByQuote.has(j.quote_id)) jobByQuote.set(j.quote_id, j)
+  // Done jobs first (newest finished first), then the rest by when they're on the calendar.
+  const toCollect = unpaidRows
+    .map((quote) => ({ quote, job: jobByQuote.get(quote.id) ?? null }))
+    .filter((r) => r.job?.status !== "cancelled")
+    .sort((a, b) => {
+      const ad = a.job?.status === "done" ? 0 : 1
+      const bd = b.job?.status === "done" ? 0 : 1
+      if (ad !== bd) return ad - bd
+      if (ad === 0) return (b.job?.completed_at ?? "").localeCompare(a.job?.completed_at ?? "")
+      return (a.job?.start_at ?? "9999").localeCompare(b.job?.start_at ?? "9999")
     })
 
   const custIds = Array.from(new Set([...paidRows.map((q) => q.customer_id), ...toCollect.map((r) => r.quote.customer_id)]))
@@ -73,7 +77,7 @@ async function load(today: string) {
 
   // Kept this week: what came in minus card fees, crew pay for the jobs done this week and expenses.
   const nums = (q: QuoteRow) => ({ ...q, price_total: Number(q.price_total), fee_total: Number(q.fee_total), labor_total: Number(q.labor_total) })
-  const quotesById = new Map([...paidRows, ...quoteRows].map((q) => [q.id, nums(q)]))
+  const quotesById = new Map([...paidRows, ...quoteRows, ...unpaidRows].map((q) => [q.id, nums(q)]))
   const summary = summarizeMonth({
     acceptedQuotes: paidRows.map((q) => ({ ...nums(q), accepted_at: q.paid_at })),
     completedJobs: completedRows.map((j) => ({ ...j, customer_name: "" })),
@@ -94,7 +98,9 @@ async function load(today: string) {
       email: customer.get(quote.customer_id)?.email ?? null,
       amount: Number(quote.price_total),
       method: quote.payment_method,
-      doneAt: job.completed_at,
+      jobStatus: job?.status ?? null,
+      doneAt: job?.completed_at ?? null,
+      startAt: job?.start_at ?? null,
     })),
     paid: paidRows.map((q) => ({
       id: q.id,
@@ -128,7 +134,7 @@ export async function MoneyPanel() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Collected this week" value={usd(data.collected)} hint={`since Mon ${calendarDate(data.monday).split(", ")[1] ?? ""}`} />
-        <Stat label="To collect" value={usd(toCollectTotal)} hint={`${data.toCollect.length} done job${data.toCollect.length === 1 ? "" : "s"}`} />
+        <Stat label="To collect" value={usd(toCollectTotal)} hint={`${data.toCollect.length} confirmed job${data.toCollect.length === 1 ? "" : "s"} not paid`} />
         <Link href="/admin/employees" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Stat label="Crew owed" value={usd(data.crewOwed)} hint="cash payouts not paid yet" className="h-full hover:bg-paper" />
         </Link>
@@ -138,7 +144,7 @@ export async function MoneyPanel() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">To collect</CardTitle>
-          <CardDescription>Done jobs not paid yet. Record cash or a check, or email a card link.</CardDescription>
+          <CardDescription>Confirmed jobs not paid yet, finished ones first. Record cash or a check, or email a card link.</CardDescription>
         </CardHeader>
         <CardContent className={data.toCollect.length ? "p-0 pb-2" : undefined}>
           {data.toCollect.length ? (
@@ -153,14 +159,22 @@ export async function MoneyPanel() {
                       <span className="font-semibold tabular-nums text-ink">{usd(r.amount)}</span>
                       {r.method ? <Badge variant="outline">Said {PAYMENT_METHOD_LABEL[r.method].toLowerCase()}</Badge> : null}
                     </p>
-                    <p className="text-xs text-ink-muted">Done {dateTime(r.doneAt)}</p>
+                    <p className="text-xs text-ink-muted">
+                      {r.jobStatus === "done"
+                        ? `Done ${dateTime(r.doneAt)}`
+                        : r.jobStatus === "in_progress"
+                          ? "In progress"
+                          : r.startAt
+                            ? `Not done yet · on the calendar ${dateTime(r.startAt)}`
+                            : "Not done yet · needs a day"}
+                    </p>
                   </div>
                   <CollectActions quoteId={r.quoteId} customerName={r.name} amount={r.amount} email={r.email} />
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-ink-muted">Nothing to collect. Every finished job is paid.</p>
+            <p className="text-sm text-ink-muted">Nothing to collect. Every confirmed job is paid.</p>
           )}
         </CardContent>
       </Card>
