@@ -460,19 +460,33 @@ export async function estimateFromPhotos(
 export async function measureProperty(
   db: Db,
   input: {
-    image: { data: Uint8Array; mediaType: "image/jpeg" | "image/png" };
+    /** The straight-down photo, or null when no imagery server answered (the estimate then rests on the auditor record). */
+    image: { data: Uint8Array; mediaType: "image/jpeg" | "image/png" } | null;
     /** Feet the photo covers on each side. */
     frameFeet: number;
+    /** The street address the visitor typed. */
+    address: string;
     lotAcres: number | null;
     /** True when the county's lot lines are drawn on the photo. */
     hasLotLines: boolean;
+    /** The county auditor's record for the lot (lot size, living area, garage, frontage...), when found. */
+    auditor: Record<string, string | number | null> | null;
   },
   opts: AiCallOptions = {},
 ): Promise<PropertyMeasureOutput> {
+  const auditorLines = input.auditor
+    ? Object.entries(input.auditor)
+        .filter(([, v]) => v !== null && v !== "")
+        .map(([k, v]) => `${k}: ${esc(String(v))}`)
+        .join("\n")
+    : "";
+  const image = input.image;
   const text =
-    `<request>\nphoto_covers_feet: ${Math.round(input.frameFeet)} by ${Math.round(input.frameFeet)}\n` +
-    `lot_acres: ${input.lotAcres ?? "unknown"}\nlot_lines_drawn: ${input.hasLotLines ? "yes" : "no"}\n</request>\n\n` +
-    `Measure the property at the centre of the photo and submit it with the ${PROPERTY_MEASURE_TOOL_NAME} tool.`;
+    `<request>\naddress: ${esc(input.address)}\n` +
+    (image ? `photo: attached\nphoto_covers_feet: ${Math.round(input.frameFeet)} by ${Math.round(input.frameFeet)}\nlot_lines_drawn: ${input.hasLotLines ? "yes" : "no"}\n` : "photo: none available\n") +
+    `lot_acres: ${input.lotAcres ?? "unknown"}\n</request>\n\n` +
+    `<auditor_record>\n${auditorLines || "none found"}\n</auditor_record>\n\n` +
+    `${image ? "Measure the property at the centre of the photo" : "Estimate the property from the auditor record"} and submit it with the ${PROPERTY_MEASURE_TOOL_NAME} tool.`;
   return runStructured({
     db,
     task: "measure_property",
@@ -481,11 +495,10 @@ export async function measureProperty(
     schema: propertyMeasureOutputSchema,
     system: PROPERTY_MEASURE_SYSTEM_PROMPT,
     content: async () => [
-      {
-        type: "image",
-        source: { type: "base64", media_type: input.image.mediaType, data: Buffer.from(input.image.data).toString("base64") },
-      },
-      { type: "text", text },
+      ...(image
+        ? [{ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: Buffer.from(image.data).toString("base64") } }]
+        : []),
+      { type: "text" as const, text },
     ],
     effort: "low",
     opts,

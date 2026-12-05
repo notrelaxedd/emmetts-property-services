@@ -26,7 +26,70 @@ const MIN_HOUSE_SQFT = 400;
 
 export type LngLat = [number, number];
 export type Ring = LngLat[];
-export type HouseSpot = { lat: number; lng: number; snappedTo: "building" | "parcel" | "none" };
+/**
+ * What the county auditor has on file for the lot. Property facts only: the parcel layer also carries
+ * owner names, mailing addresses and tax bills, which are never requested (see AUDITOR_FIELDS).
+ */
+export type AuditorFacts = {
+  lot_sqft: number | null;
+  lot_acres: number | null;
+  /** e.g. "1-FAMILY PLATTED LOT". */
+  land_use: string | null;
+  /** e.g. "RESIDENTIAL". */
+  property_class: string | null;
+  living_sqft: number | null;
+  stories: number | null;
+  year_built: number | null;
+  /** e.g. "ATTACHED". */
+  garage_type: string | null;
+  /** Cars the garage holds. */
+  garage_cars: number | null;
+  /** Feet of the lot along the street. */
+  frontage_ft: number | null;
+  /** Outline of the house on the lot from the building-footprint map, when one is mapped. */
+  building_footprint_sqft: number | null;
+};
+
+export type HouseSpot = { lat: number; lng: number; snappedTo: "building" | "parcel" | "none"; auditor: AuditorFacts | null };
+
+const AUDITOR_FIELDS = [
+  "par_addr_all",
+  "parcel_lot_size",
+  "parcel_acreage",
+  "tax_luc_description",
+  "prop_class_desc",
+  "total_res_liv_area",
+  "max_res_heights",
+  "max_age",
+  "garage_type",
+  "garage_capacity",
+  "total_legal_front",
+].join(",");
+
+const num = (v: unknown): number | null => {
+  const n = typeof v === "string" ? Number.parseFloat(v) : typeof v === "number" ? v : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : null);
+
+/** One parcel's attributes → the facts we use. Zero and blank mean "not on file". */
+export function auditorFromAttributes(a: Record<string, unknown>, footprintSqft: number | null = null): AuditorFacts {
+  const acres = num(a.parcel_acreage);
+  const year = num(a.max_age);
+  return {
+    lot_sqft: num(a.parcel_lot_size) ?? (acres === null ? null : Math.round(acres * 43_560)),
+    lot_acres: acres ?? (num(a.parcel_lot_size) === null ? null : Math.round((num(a.parcel_lot_size)! / 43_560) * 1000) / 1000),
+    land_use: str(a.tax_luc_description),
+    property_class: str(a.prop_class_desc),
+    living_sqft: num(a.total_res_liv_area),
+    stories: num(a.max_res_heights),
+    year_built: year !== null && year >= 1700 && year <= 2100 ? Math.round(year) : null,
+    garage_type: str(a.garage_type),
+    garage_cars: num(a.garage_capacity),
+    frontage_ft: num(a.total_legal_front),
+    building_footprint_sqft: footprintSqft === null ? null : Math.round(footprintSqft / 10) * 10,
+  };
+}
 
 type Feature = { attributes?: Record<string, unknown>; geometry?: { rings?: number[][][] } };
 
@@ -131,7 +194,7 @@ export function sameAddress(a: string, b: string): boolean {
 
 // ---------- choosing (pure) ----------
 
-export type ParcelCandidate = { address: string; ring: Ring };
+export type ParcelCandidate = { address: string; ring: Ring; attributes?: Record<string, unknown> };
 
 /** The visitor's parcel: the address match, else the one the point is inside. Never a guess between neighbours. */
 export function pickParcel(parcels: ParcelCandidate[], lat: number, lng: number, address: string): ParcelCandidate | null {
@@ -216,14 +279,14 @@ export async function findHouse(q: { lat: number; lng: number; address: string }
 
   // Both at once: the buildings search is wide enough to cover a normal lot from the street.
   const [parcelFeatures, nearBuildings] = await Promise.all([
-    inCuyahoga(lat, lng) ? soft("parcel", () => query(f, nearUrl(PARCELS_URL, lat, lng, PARCEL_SEARCH_M, "par_addr_all")), []) : Promise.resolve([]),
+    inCuyahoga(lat, lng) ? soft("parcel", () => query(f, nearUrl(PARCELS_URL, lat, lng, PARCEL_SEARCH_M, AUDITOR_FIELDS)), []) : Promise.resolve([]),
     soft("building", () => query(f, nearUrl(BUILDINGS_URL, lat, lng, BUILDING_SEARCH_M, "OBJECTID")), []),
   ]);
 
   const parcels: ParcelCandidate[] = [];
   for (const ft of parcelFeatures) {
     const ring = outerRing(ft.geometry?.rings);
-    if (ring) parcels.push({ address: String(ft.attributes?.par_addr_all ?? ""), ring });
+    if (ring) parcels.push({ address: String(ft.attributes?.par_addr_all ?? ""), ring, attributes: ft.attributes ?? {} });
   }
   const parcel = pickParcel(parcels, lat, lng, address);
 
@@ -235,11 +298,12 @@ export async function findHouse(q: { lat: number; lng: number; address: string }
       const more = await soft("building", () => query(f, nearUrl(BUILDINGS_URL, middle.lat, middle.lng, BUILDING_SEARCH_M, "OBJECTID")), []);
       onLot = pickBuildingOnParcel(rings(more), parcel.ring);
     }
-    if (onLot) return { ...ringCentroid(onLot), snappedTo: "building" };
-    return { ...middle, snappedTo: "parcel" };
+    const auditor = auditorFromAttributes(parcel.attributes ?? {}, onLot ? ringAreaSqft(onLot) : null);
+    if (onLot) return { ...ringCentroid(onLot), snappedTo: "building", auditor };
+    return { ...middle, snappedTo: "parcel", auditor };
   }
 
   const nearest = pickNearestBuilding(rings(nearBuildings), lat, lng);
-  if (nearest) return { ...ringCentroid(nearest), snappedTo: "building" };
-  return { lat, lng, snappedTo: "none" };
+  if (nearest) return { ...ringCentroid(nearest), snappedTo: "building", auditor: null };
+  return { lat, lng, snappedTo: "none", auditor: null };
 }

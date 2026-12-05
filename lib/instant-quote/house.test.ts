@@ -91,6 +91,27 @@ describe("findHouse", () => {
     expect(spot.lng).toBeCloseTo(-81.85217, 5);
   });
 
+  it("returns the auditor's facts for the lot, and nothing about the owner", async () => {
+    const record = {
+      par_addr_all: "21011 AVALON DR, ROCKY RIVER, OH, 44116",
+      parcel_owner: "SOMEBODY",
+      parcel_lot_size: 12780,
+      parcel_acreage: 0.2801,
+      tax_luc_description: "1-FAMILY PLATTED LOT",
+      prop_class_desc: "RESIDENTIAL",
+      total_res_liv_area: 2648,
+      max_res_heights: 2,
+      max_age: 1926,
+      garage_type: "ATTACHED",
+      garage_capacity: 3,
+      total_legal_front: 80.8,
+    };
+    const spot = await findHouse({ ...STREET, address: "21011 Avalon Dr" }, { fetchImpl: fakeFetch([asFeature(southLot, record)], [asFeature(southHouse)]) });
+    expect(spot.auditor).toMatchObject({ lot_sqft: 12780, lot_acres: 0.2801, living_sqft: 2648, stories: 2, year_built: 1926, garage_type: "ATTACHED", garage_cars: 3, frontage_ft: 80.8 });
+    expect(spot.auditor?.building_footprint_sqft).toBeGreaterThan(1250);
+    expect(JSON.stringify(spot.auditor)).not.toContain("SOMEBODY");
+  });
+
   it("uses the middle of the lot when no building is mapped on it", async () => {
     const spot = await findHouse({ ...STREET, address: "21011 Avalon Dr" }, { fetchImpl: fakeFetch(parcelFeatures, [asFeature(northHouse)]) });
     expect(spot.snappedTo).toBe("parcel");
@@ -99,6 +120,6 @@ describe("findHouse", () => {
 
   it("keeps the given point when the lookups are down", async () => {
     const down = (async () => new Response("nope", { status: 503 })) as typeof fetch;
-    expect(await findHouse({ ...STREET, address: "21011 Avalon Dr" }, { fetchImpl: down })).toEqual({ ...STREET, snappedTo: "none" });
+    expect(await findHouse({ ...STREET, address: "21011 Avalon Dr" }, { fetchImpl: down })).toEqual({ ...STREET, snappedTo: "none", auditor: null });
   });
 });

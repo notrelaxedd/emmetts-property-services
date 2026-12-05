@@ -6,7 +6,7 @@ import { loadDoorServices } from "@/components/quote/services-data";
 import { measureProperty } from "@/lib/ai/claude";
 import { opsConfig } from "@/lib/config";
 import type { Lead } from "@/lib/db/types";
-import { geocode, haversineMiles, lookupParcel } from "@/lib/geo";
+import { geocode, haversineMiles } from "@/lib/geo";
 import { findHouse } from "@/lib/instant-quote/house";
 import { FRAME_FEET, FRAME_SQFT, fetchAerial } from "@/lib/instant-quote/imagery";
 import {
@@ -131,25 +131,31 @@ export type InstantQuoteResult =
 
 type Measured = { m: PropertyMeasurements; notes: string | null; lotAcres: number | null };
 
-async function measure(lat: number, lng: number): Promise<Measured | null> {
+async function measure(lat: number, lng: number, address: string): Promise<Measured | null> {
   const db = getSupabaseAdmin();
   if (!db || !process.env.ANTHROPIC_API_KEY) return null;
 
-  let lotAcres: number | null = null;
-  try {
-    lotAcres = (await lookupParcel({ lat, lng }))?.lot_acres ?? null;
-  } catch (e) {
-    console.warn("[instant-quote] parcel lookup failed:", e instanceof Error ? e.message : e);
-  }
-
-  const aerial = await fetchAerial(lat, lng);
-  if (!aerial) {
-    console.error("[instant-quote] no aerial photo for", lat, lng);
+  // The county auditor's record for the lot and the photo, at the same time. Either can be missing.
+  const [house, aerial] = await Promise.all([
+    findHouse({ lat, lng, address }).catch(() => null),
+    fetchAerial(lat, lng),
+  ]);
+  const auditor = house?.auditor ?? null;
+  const lotAcres = auditor?.lot_acres ?? null;
+  if (!aerial && !auditor) {
+    console.error("[instant-quote] no aerial photo and no auditor record for", lat, lng);
     return null;
   }
   const out = await measureProperty(
     db,
-    { image: { data: aerial.data, mediaType: aerial.mediaType }, frameFeet: FRAME_FEET, lotAcres, hasLotLines: aerial.hasLotLines },
+    {
+      image: aerial ? { data: aerial.data, mediaType: aerial.mediaType } : null,
+      frameFeet: FRAME_FEET,
+      address,
+      lotAcres,
+      hasLotLines: aerial?.hasLotLines ?? false,
+      auditor,
+    },
     { worker: "instant-quote", signal: AbortSignal.timeout(MEASURE_TIMEOUT_MS) },
   );
   const { notes, ...raw } = out;
@@ -214,7 +220,7 @@ export async function getInstantQuote(input: z.input<typeof QuoteInput>): Promis
 
   if (!measured) {
     try {
-      measured = await measure(lat, lng);
+      measured = await measure(lat, lng, address);
     } catch (e) {
       // Spend cap, model refusal, timeout: the visitor still gets to leave their number.
       console.error("[instant-quote] measuring failed:", e instanceof Error ? e.message : e);
