@@ -517,8 +517,7 @@ export function InstantQuote({ services, defaultServices = [], page, className }
                   )}
                 </Button>
               </form>
-              <p className="mt-3 text-[0.8125rem] leading-snug text-forest-muted">{copy.quote.fine}</p>
-              <p className="mt-1">
+              <p className="mt-2">
                 <button
                   type="button"
                   onClick={() => {
