@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { createDoorBooking, loadDoorDays, type DoorBookingResult } from "@/lib/door/booking";
+import { lookupDoorLawn, type DoorLawn } from "@/lib/door/lawn";
 import { doorBookingSchema, doorKnockSchema, firstIssue, type DoorBookingInput, type DoorKnockInput } from "@/lib/door/schema";
 import type { DoorDay } from "@/lib/door/slots";
 import { clientIpFrom, createRateLimiter, doorRateLimiter } from "@/lib/rate-limit";
@@ -33,6 +34,23 @@ export async function getDoorDays(minutes: number): Promise<{ ok: true; days: Do
   } catch (e) {
     console.error("[door] slots failed:", e instanceof Error ? e.message : e);
     return { ok: false, reason: "Couldn't load the schedule. Check your signal and try again." };
+  }
+}
+
+/**
+ * Step 1 of `/door`: the lawn size at the typed address, from county parcel records. `lawn: null` means the
+ * address isn't on file (or the lookup failed) and the rep picks the size by hand. Only the size and turf
+ * area are sent, never the owner.
+ */
+export async function getDoorLawn(street: string, city: string): Promise<{ lawn: DoorLawn | null }> {
+  const db = getSupabaseAdmin();
+  if (!db || typeof street !== "string" || typeof city !== "string" || street.length > 200 || city.length > 100) return { lawn: null };
+  if (!slotsLimiter.hit(clientIpFrom(headers())).ok) return { lawn: null };
+  try {
+    return { lawn: await lookupDoorLawn(db, street, city) };
+  } catch (e) {
+    console.error("[door] lawn lookup failed:", e instanceof Error ? e.message : e);
+    return { lawn: null };
   }
 }
 

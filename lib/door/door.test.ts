@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { DoorHours } from "../db/types";
 import { zonedToUtc } from "../scheduler/time";
+import { parcelRow } from "../canvass/rows.fixture";
+import { fakeDb } from "../ops/test-utils";
+import { lookupDoorLawn, sameStreet, splitDoorStreet } from "./lawn";
 import { cleanDoorPrices, doorMinutes, doorPriceFor, doorTotal } from "./pricing";
 import { doorBookingSchema, doorKnockSchema } from "./schema";
 import { doorDays, slotInterval, slotProblem, timeLabel } from "./slots";
@@ -126,5 +129,45 @@ describe("door schemas", () => {
   it("accepts a no-answer with nothing typed", () => {
     expect(doorKnockSchema.parse({ rep: valid.rep, outcome: "no_answer", step: 1 }).address).toBe("");
     expect(doorKnockSchema.safeParse({ rep: valid.rep, outcome: "sold", step: 1 }).success).toBe(false);
+  });
+});
+
+describe("lawn size from county records", () => {
+  const world = () =>
+    fakeDb({
+      parcels: [
+        parcelRow({ id: "p1", address: "20763", street: "STRATFORD", city: "ROCKY RIVER", lot_sqft: 7710, turf_sqft_est: 3665, turf_sqft_traced: null }),
+        parcelRow({ id: "p2", address: "20763", street: "MOREWOOD", city: "ROCKY RIVER", lot_sqft: 9000, turf_sqft_est: 6200, turf_sqft_traced: 9100 }),
+        parcelRow({ id: "p3", address: "100", street: "EAST SHORELAND", city: "ROCKY RIVER", lot_sqft: 20000, turf_sqft_est: 14000, turf_sqft_traced: null }),
+        parcelRow({ id: "p4", address: "100", street: "SHORELAND", city: "ROCKY RIVER", lot_sqft: 5000, turf_sqft_est: 2000, turf_sqft_traced: null }),
+        parcelRow({ id: "p5", address: "55", street: "LAKE", city: "ROCKY RIVER", lot_sqft: 10000, footprint_sqft: 1500, turf_sqft_est: null, turf_sqft_traced: null }),
+      ],
+      canvass_settings: [{ id: "s", tier_bounds: { small_max: 4000, medium_max: 8000, large_max: 12000 }, hardscape_pct: 0.1 }],
+    });
+
+  it("splits what the rep typed into a house number and a street", () => {
+    expect(splitDoorStreet(" 20763 Stratford Ave. ")).toEqual({ number: "20763", street: "STRATFORD AVE" });
+    expect(splitDoorStreet("100 E Shoreland Dr #2")).toEqual({ number: "100", street: "EAST SHORELAND DR" });
+    expect(splitDoorStreet("Stratford Ave")).toBeNull();
+    expect(splitDoorStreet("20763")).toBeNull();
+    expect(sameStreet("LAKE RD", "Lake")).toBe(true);
+    expect(sameStreet("LAKEVIEW AVE", "LAKE")).toBe(false);
+  });
+
+  it("finds the parcel and sizes the lawn, traced turf first", async () => {
+    const db = world();
+    expect(await lookupDoorLawn(db, "20763 Stratford Ave", "Rocky River")).toEqual({ size: "small", sqft: 3665, source: "estimate" });
+    expect(await lookupDoorLawn(db, "20763 morewood", "Rocky River")).toEqual({ size: "large", sqft: 9100, source: "traced" });
+    expect(await lookupDoorLawn(db, "100 E Shoreland Dr", "Rocky River")).toMatchObject({ size: "xl", sqft: 14000 });
+    expect(await lookupDoorLawn(db, "100 Shoreland Dr", "Rocky River")).toMatchObject({ size: "small" });
+    // No stored turf: lot − footprint − 10% hardscape.
+    expect(await lookupDoorLawn(db, "55 Lake Rd", "Rocky River")).toEqual({ size: "medium", sqft: 7500, source: "estimate" });
+  });
+
+  it("returns nothing for an address the county doesn't have", async () => {
+    const db = world();
+    expect(await lookupDoorLawn(db, "1 Stratford Ave", "Rocky River")).toBeNull();
+    expect(await lookupDoorLawn(db, "20763 Wooster Rd", "Rocky River")).toBeNull();
+    expect(await lookupDoorLawn(db, "Stratford", "Rocky River")).toBeNull();
   });
 });

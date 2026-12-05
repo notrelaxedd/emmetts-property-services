@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Check, Loader2, RefreshCw } from "lucide-react";
-import { bookDoorJob, getDoorDays, logDoorKnock } from "@/app/actions/door";
+import { bookDoorJob, getDoorDays, getDoorLawn, logDoorKnock } from "@/app/actions/door";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,6 +10,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { DoorSize } from "@/lib/db/types";
 import type { DoorServiceOption } from "@/lib/door/booking";
+import type { DoorLawn } from "@/lib/door/lawn";
 import { DOOR_SIZES, doorPriceFor, doorTotal } from "@/lib/door/pricing";
 import type { DoorDay } from "@/lib/door/slots";
 import { DOOR_DEFAULT_CITY } from "@/lib/door-schema";
@@ -24,6 +25,10 @@ const TOWNS = ["Rocky River", "Westlake", "Bay Village", "Lakewood"];
 const STEP_TITLES: Record<Step, string> = { 1: "Who's at the door?", 2: "What do they want?", 3: "Pick a free time" };
 /** How often the open times are re-read while the rep is on step 3. */
 const REFRESH_MS = 30_000;
+/** How long the rep must stop typing the address before the county lawn size is looked up. */
+const LAWN_WAIT_MS = 600;
+/** What the county says about the typed address. `manual`: the rep overrode it. */
+type LawnState = { status: "idle" | "looking" | "missing" } | { status: "found" | "manual"; lawn: DoorLawn };
 
 /** The rep's pick is kept on their phone so they only choose it once. */
 const REP_KEY = "eod-door-rep-id";
@@ -44,6 +49,8 @@ function saveRep(id: string) {
 
 const EMPTY = { name: "", phone: "", street: "", city: DOOR_DEFAULT_CITY, size: "medium" as DoorSize, picked: [] as string[], otherOn: false, other: "" };
 
+const sizeLabel = (size: DoorSize) => DOOR_SIZES.find((s) => s.key === size)?.label ?? size;
+
 const choice = (on: boolean) =>
   cn(
     "rounded-md border text-base font-semibold shadow-sm transition-colors",
@@ -61,6 +68,34 @@ export function DoorFlow({ services, reps }: { services: DoorServiceOption[]; re
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<"book" | "no_answer" | "no_sale" | null>(null);
   const [done, setDone] = React.useState<Done | null>(null);
+  const [lawn, setLawn] = React.useState<LawnState>({ status: "idle" });
+
+  // Lawn size comes from the county parcel for the typed address. Runs once the rep stops typing; a
+  // stale answer (they kept typing) is thrown away.
+  const street = form.street.trim();
+  const city = form.city.trim();
+  React.useEffect(() => {
+    if (!/^\d+\s+\S{2,}/.test(street) || city.length < 2) return setLawn({ status: "idle" });
+    let stale = false;
+    const id = window.setTimeout(async () => {
+      setLawn({ status: "looking" });
+      const res = await getDoorLawn(street, city).catch(() => ({ lawn: null }));
+      if (stale) return;
+      const found = res.lawn;
+      if (!found) return setLawn({ status: "missing" });
+      setLawn({ status: "found", lawn: found });
+      setForm((f) => ({ ...f, size: found.size }));
+    }, LAWN_WAIT_MS);
+    return () => {
+      stale = true;
+      window.clearTimeout(id);
+    };
+  }, [street, city]);
+
+  function pickSize(size: DoorSize) {
+    setForm((f) => ({ ...f, size }));
+    setLawn((l) => (l.status === "found" || l.status === "manual" ? { status: size === l.lawn.size ? "found" : "manual", lawn: l.lawn } : l));
+  }
 
   // localStorage isn't there during server render: pick the saved name after mount, if they're still on the list.
   React.useEffect(() => {
@@ -256,12 +291,30 @@ export function DoorFlow({ services, reps }: { services: DoorServiceOption[]; re
             <legend className="text-sm font-medium text-ink">Lawn size</legend>
             <div className="mt-2 grid grid-cols-4 gap-2">
               {DOOR_SIZES.map((s) => (
-                <button key={s.key} type="button" aria-pressed={form.size === s.key} onClick={() => set("size", s.key)} className={cn(choice(form.size === s.key), "h-12")}>
+                <button key={s.key} type="button" aria-pressed={form.size === s.key} onClick={() => pickSize(s.key)} className={cn(choice(form.size === s.key), "h-12")}>
                   {s.label}
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-xs text-ink-muted">{DOOR_SIZES.find((s) => s.key === form.size)?.hint}</p>
+            <p className="mt-1 text-xs text-ink-muted" aria-live="polite">
+              {lawn.status === "looking" ? (
+                "Looking up the lawn in county records…"
+              ) : lawn.status === "found" ? (
+                <>
+                  <span className="font-semibold text-ink">{sizeLabel(lawn.lawn.size)}</span>: about {lawn.lawn.sqft.toLocaleString("en-US")} sq ft of lawn,{" "}
+                  {lawn.lawn.source === "traced" ? "measured on the map" : "from county records"}. Tap another size if it looks wrong.
+                </>
+              ) : lawn.status === "manual" ? (
+                <>
+                  You picked {sizeLabel(form.size)}. County records say {sizeLabel(lawn.lawn.size)} (about {lawn.lawn.sqft.toLocaleString("en-US")} sq ft).
+                </>
+              ) : (
+                <>
+                  {lawn.status === "missing" ? "This address isn't in county records. Pick the size by eye: " : ""}
+                  {DOOR_SIZES.find((s) => s.key === form.size)?.hint}
+                </>
+              )}
+            </p>
           </fieldset>
         </div>
       ) : null}
