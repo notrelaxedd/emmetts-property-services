@@ -3,7 +3,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import { useEffect, useRef, useState } from "react";
-import type { GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
+import type { Map as MapLibreMap, Marker } from "maplibre-gl";
 import { ESRI_IMAGERY_URL, tileUrlAt } from "@/lib/instant-quote/frame";
 import { cn } from "@/lib/utils";
 
@@ -11,8 +11,8 @@ import { cn } from "@/lib/utils";
  * The instant quote's picture: a slowly turning satellite globe that flies down to the visitor's roof
  * once we know where it is. MapLibre draws it (globe projection, no key) over Esri World Imagery, the
  * same tiles the owner console's satellite maps use. Up close inside Cuyahoga County the county's own
- * 2025 aerial takes over (about four times the detail), and the lot's outline from the county parcel
- * map is drawn on top. Decorative for assistive tech: the panel beside it says everything in text. If
+ * 2025 aerial takes over (about four times the detail), and the camera frames the whole lot using
+ * the county parcel map (the lot line itself is not drawn). Decorative for assistive tech: the panel beside it says everything in text. If
  * WebGL isn't available it falls back to one still photo of the lot.
  */
 
@@ -29,11 +29,11 @@ const inCounty = (lat: number, lng: number) => lng > COUNTY_BOUNDS[0] && lng < C
 
 /** Close enough to fill the card with the house and its driveway, not so close the photo goes soft. */
 const HOUSE_ZOOM = 18.1;
-/** The county aerial stays sharp further in, so a house without a lot outline gets a closer look there. */
+/** The county aerial stays sharp further in, so a house with no lot on file gets a closer look there. */
 const COUNTY_HOUSE_ZOOM = 19.1;
-/** How far a lot outline may pull the camera in or out. */
+/** How far the size of the lot may pull the camera in or out. */
 const LOT_ZOOM = { min: 17.4, max: 20.2 };
-/** Card pixels kept clear around the lot outline: more top and bottom, where the address label sits over the photo. */
+/** Card pixels kept clear around the lot: more top and bottom, where the address label sits over the photo. */
 const LOT_PAD_PX = { x: 30, y: 60 };
 const FLY_MS = 7500;
 /** Longest the camera waits for the tiles along its path before it sets off anyway. */
@@ -41,7 +41,7 @@ const WARM_MS = 900;
 /** Degrees of longitude per second while idling. */
 const SPIN_DEG_PER_S = 5;
 
-export type MapTarget = { lat: number; lng: number; /** The lot's outline as [lng, lat] corners. */ lot?: [number, number][] | null };
+export type MapTarget = { lat: number; lng: number; /** The lot's corners as [lng, lat], used only to frame the camera. */ lot?: [number, number][] | null };
 
 /** Slow away from the globe, slow onto the roof. */
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -90,13 +90,6 @@ function warmTiles(t: MapTarget, zoom: number, county: boolean): Promise<void> {
   return Promise.race([all.then(() => undefined), new Promise<void>((resolve) => setTimeout(resolve, WARM_MS))]);
 }
 
-const EMPTY_LOT = { type: "FeatureCollection" as const, features: [] };
-const LOT_LAYERS = ["lot-fill", "lot-casing", "lot-line"] as const;
-const LOT_OPACITY: Record<(typeof LOT_LAYERS)[number], [string, number]> = {
-  "lot-fill": ["fill-opacity", 0.1],
-  "lot-casing": ["line-opacity", 0.55],
-  "lot-line": ["line-opacity", 1],
-};
 
 type Props = {
   /** Null = idle globe. Set it and the camera flies there. */
@@ -150,7 +143,6 @@ export function PropertyMap({ target, onArrive, className }: Props) {
             sources: {
               sat: { type: "raster", tiles: [SAT_TILES], tileSize: 256, maxzoom: 19, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics" },
               county: { type: "raster", tiles: [COUNTY_TILES], tileSize: 256, minzoom: 10, maxzoom: 21, bounds: COUNTY_BOUNDS },
-              lot: { type: "geojson", data: EMPTY_LOT },
             },
             layers: [
               { id: "space", type: "background", paint: { "background-color": "#07130d" } },
@@ -162,21 +154,6 @@ export function PropertyMap({ target, onArrive, className }: Props) {
                 source: "county",
                 minzoom: 15,
                 paint: { "raster-fade-duration": 350, "raster-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0, 16.5, 1] },
-              },
-              { id: "lot-fill", type: "fill", source: "lot", paint: { "fill-color": "#ffffff", "fill-opacity": 0, "fill-opacity-transition": { duration: 700, delay: 0 } } },
-              {
-                id: "lot-casing",
-                type: "line",
-                source: "lot",
-                layout: { "line-join": "round", "line-cap": "round" },
-                paint: { "line-color": "#04110b", "line-width": 7, "line-blur": 2, "line-opacity": 0, "line-opacity-transition": { duration: 700, delay: 0 } },
-              },
-              {
-                id: "lot-line",
-                type: "line",
-                source: "lot",
-                layout: { "line-join": "round", "line-cap": "round" },
-                paint: { "line-color": "#ffffff", "line-width": 3, "line-opacity": 0, "line-opacity-transition": { duration: 700, delay: 0 } },
               },
             ],
             sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 4, 1, 6, 0] },
@@ -245,14 +222,7 @@ export function PropertyMap({ target, onArrive, className }: Props) {
     markerRef.current?.remove();
     markerRef.current = null;
 
-    const lotSource = map.getSource("lot") as GeoJSONSource | undefined;
-    const showLot = (on: boolean) => {
-      for (const id of LOT_LAYERS) map.setPaintProperty(id, LOT_OPACITY[id][0], on ? LOT_OPACITY[id][1] : 0);
-    };
-    showLot(false);
-
     if (!target) {
-      lotSource?.setData(EMPTY_LOT);
       map.jumpTo({ center: [START.lng, START.lat], zoom: globeZoom(map.getContainer()) });
       return;
     }
@@ -260,26 +230,16 @@ export function PropertyMap({ target, onArrive, className }: Props) {
     let cancelled = false;
     const center: [number, number] = [target.lng, target.lat];
     const county = inCounty(target.lat, target.lng);
-    const lotZoom = zoomForLot(map.getContainer(), target);
-    const zoom = lotZoom ?? (county ? COUNTY_HOUSE_ZOOM : HOUSE_ZOOM);
-    const ring = lotZoom !== null && target.lot ? target.lot : null;
-    lotSource?.setData(
-      ring ? { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] } } : EMPTY_LOT,
-    );
+    const zoom = zoomForLot(map.getContainer(), target) ?? (county ? COUNTY_HOUSE_ZOOM : HOUSE_ZOOM);
 
     const arrive = () => {
       if (cancelled) return;
-      if (ring) {
-        showLot(true);
-      } else {
-        // No lot outline for this address: a pin on the roof instead.
-        void import("maplibre-gl").then(({ default: maplibregl }) => {
-          if (cancelled || !mapRef.current) return;
-          const pin = document.createElement("div");
-          pin.className = "iq-pin";
-          markerRef.current = new maplibregl.Marker({ element: pin }).setLngLat(center).addTo(mapRef.current);
-        });
-      }
+      void import("maplibre-gl").then(({ default: maplibregl }) => {
+        if (cancelled || !mapRef.current) return;
+        const pin = document.createElement("div");
+        pin.className = "iq-pin";
+        markerRef.current = new maplibregl.Marker({ element: pin }).setLngLat(center).addTo(mapRef.current);
+      });
       onArriveRef.current();
     };
 
