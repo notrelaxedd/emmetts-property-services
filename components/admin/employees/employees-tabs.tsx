@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 const TABS = [
   { key: "crew", href: "/admin/employees", label: "Crew" },
   { key: "sales", href: "/admin/employees/sales", label: "Sales reps" },
+  { key: "door", href: "/admin/door", label: "Door setup" },
   { key: "flyers", href: "/admin/employees/flyers", label: "Flyer workers" },
 ] as const
 
