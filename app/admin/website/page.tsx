@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { QuoteBreakdown } from "@/components/admin/website/quote-breakdown"
 import { WebsiteForm } from "@/components/admin/website/website-form"
 import { loadDoorServices } from "@/components/quote/services-data"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -13,14 +14,14 @@ import { requireSupabaseAdmin } from "@/lib/supabase/admin"
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Website" }
 
-type Recent = Pick<InstantQuoteRow, "id" | "created_at" | "address" | "lines" | "name" | "phone" | "lead_id" | "measured_by">
+type Recent = Pick<InstantQuoteRow, "id" | "created_at" | "address" | "lines" | "name" | "phone" | "lead_id" | "measured_by" | "measurements" | "notes" | "breakdown" | "lot_acres">
 
 /** The latest properties priced on the site. Empty (not an error) until the migration is applied. */
 async function loadRecent(): Promise<Recent[]> {
   try {
     const { data, error } = await requireSupabaseAdmin()
       .from("instant_quotes")
-      .select("id, created_at, address, lines, name, phone, lead_id, measured_by")
+      .select("id, created_at, address, lines, name, phone, lead_id, measured_by, measurements, notes, breakdown, lot_acres")
       .order("created_at", { ascending: false })
       .limit(30)
     if (error) throw new Error(error.message)
@@ -47,7 +48,7 @@ export default async function WebsitePage() {
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Recent instant quotes</CardTitle>
           <CardDescription>
-            Every address priced on the site. No name means they saw a price and left without leaving a number: worth a flyer or a knock.
+            Every address priced on the site. Open the breakdown to see each piece that was measured and how every price was worked out. No name means they saw a price and left without leaving a number: worth a flyer or a knock.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -80,6 +81,12 @@ export default async function WebsitePage() {
                       <span className="text-ink-muted">Left without a number</span>
                     )}
                   </span>
+                  <details className="sm:col-span-3">
+                    <summary className="cursor-pointer text-brand-green-dark underline-offset-4 hover:underline">Itemized breakdown</summary>
+                    <div className="mt-3 rounded-md border border-border bg-secondary/40 p-3">
+                      <QuoteBreakdown quote={q} />
+                    </div>
+                  </details>
                 </li>
               ))}
             </ul>

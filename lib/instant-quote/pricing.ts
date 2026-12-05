@@ -182,6 +182,39 @@ export function priceLines(
   return services.map((s) => priceLine(s, m, rates));
 }
 
+/** How one price was worked out, kept with the quote so the owner can check it later even if rates change. */
+export type LineMath = {
+  slug: string;
+  name: string;
+  /** Null = no instant price was shown. */
+  price: number | null;
+  per: string;
+  basis: InstantBasis | null;
+  /** The measured amount the rate multiplied (sq ft, or bushes). */
+  amount: number | null;
+  rate: number | null;
+  min: number | null;
+  /** rate × amount before the minimum and rounding. */
+  raw: number | null;
+  /** Which rule set the price. */
+  rule: "rate" | "minimum" | "flat" | "no_rate" | "off" | "not_measured" | "nothing_there";
+};
+
+/** The arithmetic behind priceLine, for the owner's breakdown. Always agrees with priceLine's price. */
+export function explainLine(service: { slug: string; name: string }, m: PropertyMeasurements | null, rates: InstantRates): LineMath {
+  const r = rates[service.slug];
+  const line = priceLine(service, m, rates);
+  const base: LineMath = { slug: service.slug, name: service.name, price: line.price, per: line.per, basis: r?.basis ?? null, amount: null, rate: r?.rate ?? null, min: r?.min ?? null, raw: null, rule: "no_rate" };
+  if (!r) return base;
+  if (!r.enabled) return { ...base, rule: "off" };
+  if (r.basis === "flat") return { ...base, rate: null, rule: line.price === null ? "no_rate" : "flat" };
+  if (!m) return { ...base, rule: "not_measured" };
+  const amount = basisAmount(r.basis, m);
+  if (line.price === null) return { ...base, amount, rule: "nothing_there" };
+  const raw = Math.round(r.rate * amount * 100) / 100;
+  return { ...base, amount, raw, rule: cleanPrice(raw) >= r.min ? "rate" : "minimum" };
+}
+
 /** "$45 per push", "$280", or "We'll price it" for the owner's notes and the quote card. */
 export function formatLinePrice(line: Pick<InstantLine, "price" | "per">): string {
   if (line.price === null) return "We'll price it";

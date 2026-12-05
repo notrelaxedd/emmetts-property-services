@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { loadDoorServices } from "@/components/quote/services-data";
 import { measureProperty } from "@/lib/ai/claude";
+import { PROPERTY_MEASURE_MODEL } from "@/lib/ai/client";
+import type { PropertyItem } from "@/lib/ai/schemas";
 import { opsConfig } from "@/lib/config";
 import type { Lead } from "@/lib/db/types";
 import { geocode, haversineMiles } from "@/lib/geo";
@@ -11,6 +13,7 @@ import { findHouse } from "@/lib/instant-quote/house";
 import { FRAME_FEET, FRAME_SQFT, fetchAerial } from "@/lib/instant-quote/imagery";
 import {
   clampMeasurements,
+  explainLine,
   formatLinePrice,
   priceLines,
   type InstantLine,
@@ -132,7 +135,7 @@ export type InstantQuoteResult =
     }
   | { ok: false; error: string };
 
-type Measured = { m: PropertyMeasurements; notes: string | null; lotAcres: number | null };
+type Measured = { m: PropertyMeasurements; notes: string | null; lotAcres: number | null; items: PropertyItem[]; reused: boolean };
 
 async function measure(lat: number, lng: number, address: string): Promise<Measured | null> {
   const db = getSupabaseAdmin();
@@ -161,11 +164,11 @@ async function measure(lat: number, lng: number, address: string): Promise<Measu
     },
     { worker: "instant-quote", signal: AbortSignal.timeout(MEASURE_TIMEOUT_MS) },
   );
-  const { notes, ...raw } = out;
+  const { notes, items, ...raw } = out;
   // Confidence 0 with nothing measured is the model saying "that's not a house lot".
   if (raw.confidence === 0 && raw.driveway_sqft + raw.lawn_sqft + raw.roof_sqft === 0) return null;
   const m = clampMeasurements(raw, { lotSqft: lotAcres === null ? null : lotAcres * SQFT_PER_ACRE, frameSqft: FRAME_SQFT });
-  return { m, notes: notes || null, lotAcres };
+  return { m, notes: notes || null, lotAcres, items, reused: false };
 }
 
 /** A typical west-side lot, for local development only (no AI key set). Never used in production. */
@@ -173,6 +176,8 @@ const DEMO: Measured = {
   m: { driveway_sqft: 840, walkway_sqft: 180, lawn_sqft: 5200, beds_sqft: 260, roof_sqft: 1650, bush_count: 9, confidence: 0.5 },
   notes: "Demo measurements (no AI key in this environment).",
   lotAcres: null,
+  items: [],
+  reused: false,
 };
 
 export async function getInstantQuote(input: z.input<typeof QuoteInput>): Promise<InstantQuoteResult> {
@@ -205,7 +210,7 @@ export async function getInstantQuote(input: z.input<typeof QuoteInput>): Promis
       const since = new Date(Date.now() - REUSE_DAYS * 86_400_000).toISOString();
       const { data } = await db
         .from("instant_quotes")
-        .select("measurements, notes, lot_acres")
+        .select("measurements, notes, lot_acres, breakdown")
         .eq("lat", lat)
         .eq("lng", lng)
         .eq("measured_by", "ai")
@@ -214,7 +219,7 @@ export async function getInstantQuote(input: z.input<typeof QuoteInput>): Promis
         .limit(1)
         .maybeSingle();
       if (data?.measurements) {
-        measured = { m: data.measurements as unknown as PropertyMeasurements, notes: data.notes, lotAcres: data.lot_acres };
+        measured = { m: data.measurements as unknown as PropertyMeasurements, notes: data.notes, lotAcres: data.lot_acres, items: data.breakdown?.items ?? [], reused: true };
       }
     } catch {
       /* table not there yet, or unreachable: measure fresh */
@@ -249,6 +254,13 @@ export async function getInstantQuote(input: z.input<typeof QuoteInput>): Promis
           measurements: measured ? (measured.m as unknown as Record<string, number>) : null,
           measured_by: measured ? "ai" : "none",
           notes: measured?.notes ?? null,
+          // The owner's breakdown: every piece measured, and the arithmetic behind each price at today's rates.
+          breakdown: {
+            model: measured ? PROPERTY_MEASURE_MODEL : null,
+            reused: measured?.reused ?? false,
+            items: measured?.items ?? [],
+            pricing: picked.map((s) => explainLine(s, measured?.m ?? null, rates)),
+          },
           services: picked.map((s) => s.slug),
           lines,
           ip: ip === "unknown" ? null : ip.slice(0, 64),

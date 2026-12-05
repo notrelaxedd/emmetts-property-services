@@ -59,8 +59,24 @@ export const treeCoverOutputSchema = z.object({
 export type TreeCoverEstimate = z.infer<typeof treeCoverOutputSchema>;
 
 const sqft = z.number().min(0).max(500_000);
+/** What one itemized piece belongs to. Bushes are counted; everything else is square feet. */
+export const PROPERTY_PARTS = ["driveway", "walkway", "lawn", "beds", "roof", "bushes"] as const;
+export type PropertyPart = (typeof PROPERTY_PARTS)[number];
+/** One piece of the property the model measured, with how it got the number (the owner's breakdown). */
+export const propertyItemSchema = z.object({
+  part: z.enum(PROPERTY_PARTS),
+  /** "Front walk to the door", "Back lawn". */
+  label: z.string().trim().min(1).max(80),
+  /** Square feet, or a count for bushes. */
+  amount: z.number().min(0).max(500_000),
+  /** "about 4 by 30 feet", "from garage_cars 2 and a 40 foot setback". */
+  how: z.string().trim().max(200),
+});
+export type PropertyItem = z.infer<typeof propertyItemSchema>;
+
 /** Areas measured off one aerial photo for the website's instant quote (lib/instant-quote). */
 export const propertyMeasureOutputSchema = z.object({
+  items: z.array(propertyItemSchema).max(40),
   driveway_sqft: sqft,
   walkway_sqft: sqft,
   lawn_sqft: sqft,

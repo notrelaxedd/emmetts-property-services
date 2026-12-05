@@ -3,6 +3,7 @@ import {
   DEFAULT_INSTANT_RATES,
   clampMeasurements,
   cleanPrice,
+  explainLine,
   formatLinePrice,
   mergeRates,
   priceFor,
@@ -91,6 +92,21 @@ describe("priceLine", () => {
     );
     expect(lines.map((l) => l.slug)).toEqual(["snow-removal", "bush-trimming"]);
     expect(lines[1].price).toBe(120);
+  });
+});
+
+describe("explainLine", () => {
+  it("shows the arithmetic behind a price, and always agrees with priceLine", () => {
+    const pw = explainLine({ slug: "pressure-washing", name: "Pressure Washing" }, m, DEFAULT_INSTANT_RATES);
+    expect(pw).toMatchObject({ basis: "driveway_sqft", amount: 800, rate: 0.35, raw: 280, price: 280, rule: "rate" });
+    const snow = explainLine({ slug: "snow-removal", name: "Snow Removal" }, m, DEFAULT_INSTANT_RATES);
+    expect(snow).toMatchObject({ amount: 900, raw: 45, min: 50, price: 50, rule: "minimum" });
+    expect(explainLine({ slug: "junk-haul", name: "Junk" }, m, DEFAULT_INSTANT_RATES).rule).toBe("no_rate");
+    expect(explainLine({ slug: "mulching", name: "Mulching" }, { ...m, beds_sqft: 0 }, DEFAULT_INSTANT_RATES)).toMatchObject({ price: null, rule: "nothing_there" });
+    expect(explainLine({ slug: "lawn-mowing", name: "Mowing" }, null, DEFAULT_INSTANT_RATES).rule).toBe("not_measured");
+    for (const slug of Object.keys(DEFAULT_INSTANT_RATES)) {
+      expect(explainLine({ slug, name: slug }, m, DEFAULT_INSTANT_RATES).price).toBe(priceLine({ slug, name: slug }, m, DEFAULT_INSTANT_RATES).price);
+    }
   });
 });
 

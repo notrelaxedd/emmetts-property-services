@@ -869,6 +869,26 @@ export type WebsiteSettings = Base & {
 };
 export const WEBSITE_SETTINGS_ID = "00000000-0000-0000-0000-000000000001";
 
+export type InstantBreakdown = {
+  /** Which model measured the property. */
+  model: string | null;
+  /** True when the measurement was reused from an earlier quote of the same spot. */
+  reused: boolean;
+  items: Array<{ part: "driveway" | "walkway" | "lawn" | "beds" | "roof" | "bushes"; label: string; amount: number; how: string }>;
+  pricing: Array<{
+    slug: string;
+    name: string;
+    price: number | null;
+    per: string;
+    basis: string | null;
+    amount: number | null;
+    rate: number | null;
+    min: number | null;
+    raw: number | null;
+    rule: "rate" | "minimum" | "flat" | "no_rate" | "off" | "not_measured" | "nothing_there";
+  }>;
+};
+
 export type InstantQuoteRow = Base & {
   address: string;
   lat: number;
@@ -877,6 +897,8 @@ export type InstantQuoteRow = Base & {
   measurements: Record<string, number> | null;
   measured_by: "ai" | "none";
   notes: string | null;
+  /** The owner's breakdown: the pieces the model measured and the arithmetic behind each price. Null on older rows. */
+  breakdown: InstantBreakdown | null;
   services: string[];
   lines: Array<{ slug: string; name: string; price: number | null; per: string; basis_note: string }>;
   name: string | null;
