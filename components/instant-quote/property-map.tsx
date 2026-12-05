@@ -181,7 +181,9 @@ export function PropertyMap({ target, onArrive, className }: Props) {
 
   return (
     <div className={cn("relative overflow-hidden bg-[#07130d]", className)} aria-hidden="true">
-      <div ref={containerRef} className="absolute inset-0" />
+      {/* Inline, not a class: MapLibre's stylesheet sets `.maplibregl-map { position: relative }`, and in the
+          production CSS order that beats Tailwind's `absolute`, collapsing the map to zero height. */}
+      <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
       {failed && target && (
         // eslint-disable-next-line @next/next/no-img-element -- one still from the imagery server, sized by the card
         <img

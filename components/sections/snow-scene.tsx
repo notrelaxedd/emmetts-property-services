@@ -152,7 +152,8 @@ function Street({ className }: { className?: string }) {
 export function SnowScene({ className }: { className?: string }) {
   return (
     <div aria-hidden="true" className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-48 select-none sm:h-56", className)}>
-      <Street className="absolute inset-x-0 bottom-[4.25rem] h-28 w-full sm:h-36" />
+      {/* overflow-visible: on wide screens the street scales past its box, and the roof peaks must not be clipped. */}
+      <Street className="absolute inset-x-0 bottom-[4.25rem] h-28 w-full overflow-visible sm:h-36" />
 
       {/* The snowy ground: the page's own cream, so the hero melts into the section below. */}
       <svg viewBox="0 0 1200 40" preserveAspectRatio="none" className="absolute inset-x-0 bottom-[4.5rem] h-6 w-full" focusable="false">
