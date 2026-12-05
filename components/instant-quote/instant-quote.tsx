@@ -100,7 +100,7 @@ export function InstantQuote({ services, defaultServices = [], page, className }
       setError(null);
       try {
         const house = await centerOnHouse(p);
-        goTo({ ...p, lat: house.lat, lng: house.lng });
+        goTo({ ...p, lat: house.lat, lng: house.lng, lot: house.lot });
       } catch {
         goTo(p);
       } finally {
@@ -142,7 +142,7 @@ export function InstantQuote({ services, defaultServices = [], page, className }
     try {
       const hit = await locateAddress({ address });
       if (!hit.ok) setError(hit.error);
-      else goTo({ lat: hit.lat, lng: hit.lng, address: hit.address });
+      else goTo({ lat: hit.lat, lng: hit.lng, address: hit.address, lot: hit.lot });
     } catch {
       setError("We couldn't look that up just now. Check your connection and try again.");
     } finally {

@@ -49,7 +49,10 @@ const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
 
 // ---------- 1. address → spot ----------
 
-export type LocateResult = { ok: true; lat: number; lng: number; address: string } | { ok: false; error: string };
+/** The lot's outline as [lng, lat] corners (county parcel map), or null when we have none. */
+export type LotOutline = [number, number][] | null;
+
+export type LocateResult = { ok: true; lat: number; lng: number; address: string; lot: LotOutline } | { ok: false; error: string };
 
 export async function locateAddress(input: { address: string }): Promise<LocateResult> {
   const address = typeof input?.address === "string" ? input.address.trim().slice(0, 300) : "";
@@ -69,7 +72,7 @@ export async function locateAddress(input: { address: string }): Promise<LocateR
       if (!inArea(hit.lat, hit.lng)) return { ok: false, error: OUT_OF_AREA };
       // Geocoders answer with a point on the street; move it onto the roof.
       const house = await findHouse({ lat: hit.lat, lng: hit.lng, address });
-      return { ok: true, lat: house.lat, lng: house.lng, address: tidyAddress(hit.formatted) || address };
+      return { ok: true, lat: house.lat, lng: house.lng, address: tidyAddress(hit.formatted) || address, lot: house.lot };
     }
   } catch (e) {
     console.error("[instant-quote] geocode failed:", e instanceof Error ? e.message : e);
@@ -82,16 +85,16 @@ export async function locateAddress(input: { address: string }): Promise<LocateR
  * Autocomplete already gave the browser a spot, but it can sit at the curb too: move it onto the roof.
  * Never fails: when nothing better is found it answers with the spot it was given.
  */
-export async function centerOnHouse(input: { lat: number; lng: number; address: string }): Promise<{ lat: number; lng: number }> {
+export async function centerOnHouse(input: { lat: number; lng: number; address: string }): Promise<{ lat: number; lng: number; lot: LotOutline }> {
   const lat = Number(input?.lat);
   const lng = Number(input?.lng);
   const address = typeof input?.address === "string" ? input.address.trim().slice(0, 300) : "";
-  const given = { lat, lng };
+  const given = { lat, lng, lot: null };
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return given;
   if (!inArea(lat, lng) || !instantLocateLimiter.hit(clientIpFrom(headers())).ok) return given;
   try {
     const house = await findHouse({ lat, lng, address });
-    return { lat: house.lat, lng: house.lng };
+    return { lat: house.lat, lng: house.lng, lot: house.lot };
   } catch {
     return given;
   }

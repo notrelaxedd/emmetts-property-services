@@ -50,7 +50,23 @@ export type AuditorFacts = {
   building_footprint_sqft: number | null;
 };
 
-export type HouseSpot = { lat: number; lng: number; snappedTo: "building" | "parcel" | "none"; auditor: AuditorFacts | null };
+export type HouseSpot = {
+  lat: number;
+  lng: number;
+  snappedTo: "building" | "parcel" | "none";
+  auditor: AuditorFacts | null;
+  /** The lot's outline from the county parcel map ([lng, lat] corners), for drawing on the visitor's map. */
+  lot: Ring | null;
+};
+
+const MAX_LOT_POINTS = 300;
+
+/** The parcel ring trimmed for the wire: ~10 cm precision, and thinned if a surveyor went overboard. */
+export function lotOutline(ring: Ring): Ring {
+  const step = Math.ceil(ring.length / MAX_LOT_POINTS);
+  const kept = step > 1 ? ring.filter((_, i) => i % step === 0) : ring;
+  return kept.map(([x, y]) => [Math.round(x * 1e6) / 1e6, Math.round(y * 1e6) / 1e6] as LngLat);
+}
 
 const AUDITOR_FIELDS = [
   "par_addr_all",
@@ -299,11 +315,12 @@ export async function findHouse(q: { lat: number; lng: number; address: string }
       onLot = pickBuildingOnParcel(rings(more), parcel.ring);
     }
     const auditor = auditorFromAttributes(parcel.attributes ?? {}, onLot ? ringAreaSqft(onLot) : null);
-    if (onLot) return { ...ringCentroid(onLot), snappedTo: "building", auditor };
-    return { ...middle, snappedTo: "parcel", auditor };
+    const lot = lotOutline(parcel.ring);
+    if (onLot) return { ...ringCentroid(onLot), snappedTo: "building", auditor, lot };
+    return { ...middle, snappedTo: "parcel", auditor, lot };
   }
 
   const nearest = pickNearestBuilding(rings(nearBuildings), lat, lng);
-  if (nearest) return { ...ringCentroid(nearest), snappedTo: "building", auditor: null };
-  return { lat, lng, snappedTo: "none", auditor: null };
+  if (nearest) return { ...ringCentroid(nearest), snappedTo: "building", auditor: null, lot: null };
+  return { lat, lng, snappedTo: "none", auditor: null, lot: null };
 }

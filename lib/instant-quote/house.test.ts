@@ -89,6 +89,9 @@ describe("findHouse", () => {
     expect(spot.snappedTo).toBe("building");
     expect(spot.lat).toBeCloseTo(41.4838, 5);
     expect(spot.lng).toBeCloseTo(-81.85217, 5);
+    // The matching lot's outline comes back for the map, not the neighbour's.
+    expect(spot.lot).toHaveLength(southLot.length);
+    expect(spot.lot?.[0][1]).toBeCloseTo(southLot[0][1], 5);
   });
 
   it("returns the auditor's facts for the lot, and nothing about the owner", async () => {
@@ -120,6 +123,6 @@ describe("findHouse", () => {
 
   it("keeps the given point when the lookups are down", async () => {
     const down = (async () => new Response("nope", { status: 503 })) as typeof fetch;
-    expect(await findHouse({ ...STREET, address: "21011 Avalon Dr" }, { fetchImpl: down })).toEqual({ ...STREET, snappedTo: "none", auditor: null });
+    expect(await findHouse({ ...STREET, address: "21011 Avalon Dr" }, { fetchImpl: down })).toEqual({ ...STREET, snappedTo: "none", auditor: null, lot: null });
   });
 });
