@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
-import { BASIS_LABELS, INSTANT_BASES, type InstantBasis, type InstantRates } from "@/lib/instant-quote/pricing"
+import { BASIS_LABELS, INSTANT_BASES, priceFor, type InstantBasis, type InstantRates } from "@/lib/instant-quote/pricing"
 
 type Row = { enabled: boolean; basis: InstantBasis; rate: string; min: string; per: string }
 
@@ -30,9 +30,9 @@ function example(row: Row): string {
   if (!row.enabled) return "Off: shown as “We’ll price it”, and you price it by hand."
   if (!Number.isFinite(rate) || !Number.isFinite(min)) return ""
   const per = row.per.trim() ? ` ${row.per.trim()}` : ""
-  if (row.basis === "flat") return `Always $${Math.round(min).toLocaleString("en-US")}${per}.`
+  if (row.basis === "flat") return `Always $${priceFor(0, min, 0).toLocaleString("en-US")}${per}.`
   const ex = EXAMPLE[row.basis]
-  const price = Math.max(min, Math.round(rate * ex.amount))
+  const price = priceFor(rate, min, ex.amount)
   return `${ex.text.charAt(0).toUpperCase()}${ex.text.slice(1)} comes to $${price.toLocaleString("en-US")}${per}.`
 }
 
@@ -112,7 +112,7 @@ export function WebsiteForm({
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Instant quote prices</CardTitle>
           <CardDescription>
-            The website measures the property from a satellite photo, then charges the rate times what it measured, never less than the minimum. Change any number here and the site uses it
+            The website measures the property from a satellite photo, then charges the rate times what it measured, never less than the minimum, rounded to a clean number (the nearest $5, or left alone when it ends in 9). Change any number here and the site uses it
             right away.
           </CardDescription>
         </CardHeader>

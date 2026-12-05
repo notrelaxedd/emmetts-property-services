@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_INSTANT_RATES,
   clampMeasurements,
+  cleanPrice,
   formatLinePrice,
   mergeRates,
+  priceFor,
   priceLine,
   priceLines,
   type PropertyMeasurements,
@@ -33,9 +35,35 @@ describe("priceLine", () => {
 
   it("prices snow off the driveway plus walks, per push", () => {
     const line = priceLine({ slug: "snow-removal", name: "Snow Removal" }, m, DEFAULT_INSTANT_RATES);
-    expect(line.price).toBe(45);
+    // 900 sq ft at 5 cents is $45, under the $50 minimum.
+    expect(line.price).toBe(50);
     expect(line.per).toBe("per push");
-    expect(formatLinePrice(line)).toBe("$45 per push");
+    expect(formatLinePrice(line)).toBe("$50 per push");
+    const big = priceLine({ slug: "snow-removal", name: "Snow Removal" }, { ...m, driveway_sqft: 2400 }, DEFAULT_INSTANT_RATES);
+    expect(big.price).toBe(125);
+  });
+
+  it("never quotes snow removal or weekly mowing under $50", () => {
+    const tiny = { ...m, driveway_sqft: 100, walkway_sqft: 20, lawn_sqft: 500 };
+    expect(priceLine({ slug: "snow-removal", name: "Snow Removal" }, tiny, DEFAULT_INSTANT_RATES).price).toBe(50);
+    expect(priceLine({ slug: "lawn-mowing", name: "Weekly Mowing" }, tiny, DEFAULT_INSTANT_RATES).price).toBe(50);
+  });
+
+  it("only shows clean prices: ending in 9, or a multiple of 5", () => {
+    expect(cleanPrice(58)).toBe(60);
+    expect(cleanPrice(132)).toBe(130);
+    expect(cleanPrice(294)).toBe(295);
+    expect(cleanPrice(129)).toBe(129);
+    expect(cleanPrice(57.6)).toBe(60);
+    // An unclean minimum goes up, never down.
+    expect(priceFor(0.01, 42, 100)).toBe(45);
+    expect(priceFor(0.01, 49, 100)).toBe(49);
+    for (let sqft = 0; sqft <= 20_000; sqft += 137) {
+      for (const slug of Object.keys(DEFAULT_INSTANT_RATES)) {
+        const p = priceLine({ slug, name: slug }, { ...m, driveway_sqft: sqft, lawn_sqft: sqft, beds_sqft: sqft, roof_sqft: sqft, bush_count: sqft % 40 }, DEFAULT_INSTANT_RATES).price;
+        if (p !== null) expect(p % 5 === 0 || p % 10 === 9).toBe(true);
+      }
+    }
   });
 
   it("gives no price for a service with no rate, a disabled rate, or nothing measured", () => {

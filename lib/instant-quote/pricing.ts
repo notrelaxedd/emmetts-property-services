@@ -50,12 +50,12 @@ export type InstantRates = Record<string, InstantRate>;
 
 /**
  * Starting numbers until the owner sets their own on /admin/website. Pressure washing is the owner's
- * 35 cents a square foot of driveway; snow starts at the snow settings' $35 a push.
+ * 35 cents a square foot of driveway; snow removal and weekly mowing never go under $50.
  */
 export const DEFAULT_INSTANT_RATES: InstantRates = {
-  "snow-removal": { enabled: true, basis: "paved_sqft", rate: 0.05, min: 35, per: "per push" },
+  "snow-removal": { enabled: true, basis: "paved_sqft", rate: 0.05, min: 50, per: "per push" },
   "pressure-washing": { enabled: true, basis: "driveway_sqft", rate: 0.35, min: 100, per: "" },
-  "lawn-mowing": { enabled: true, basis: "lawn_sqft", rate: 0.008, min: 40, per: "per mow" },
+  "lawn-mowing": { enabled: true, basis: "lawn_sqft", rate: 0.008, min: 50, per: "per mow" },
   edging: { enabled: true, basis: "lawn_sqft", rate: 0.005, min: 30, per: "" },
   mulching: { enabled: true, basis: "beds_sqft", rate: 1.25, min: 150, per: "" },
   "bed-cleanout": { enabled: true, basis: "beds_sqft", rate: 0.6, min: 100, per: "" },
@@ -128,6 +128,25 @@ const BASIS_NOUN: Record<InstantBasis, (n: number) => string> = {
   flat: () => "",
 };
 
+/**
+ * Every price a visitor sees is a clean number: one that ends in 9 ($49, $129) is left alone, anything
+ * else goes to the nearest $5 ($58 becomes $60, $132 becomes $130, $294 becomes $295).
+ */
+export function cleanPrice(n: number): number {
+  const whole = Math.round(n);
+  if (whole % 10 === 9) return whole;
+  return Math.round(whole / 5) * 5;
+}
+
+/** Rate times what was measured, never under the minimum, as a clean number. */
+export function priceFor(rate: number, min: number, amount: number): number {
+  const price = cleanPrice(rate * amount);
+  if (price >= min) return price;
+  // The minimum itself may not be clean (say $42): go up to the next clean number, never under it.
+  const floor = Math.ceil(min);
+  return floor % 10 === 9 ? floor : Math.ceil(floor / 5) * 5;
+}
+
 function fmt(n: number): string {
   return Math.round(n).toLocaleString("en-US");
 }
@@ -142,7 +161,7 @@ export function priceLine(
   const unpriced: InstantLine = { slug: service.slug, name: service.name, price: null, per: "", basis_note: "" };
   if (!r || !r.enabled) return unpriced;
   if (r.basis === "flat") {
-    return r.min > 0 ? { ...unpriced, price: Math.round(r.min), per: r.per } : unpriced;
+    return r.min > 0 ? { ...unpriced, price: priceFor(0, r.min, 0), per: r.per } : unpriced;
   }
   if (!m) return unpriced;
   const amount = basisAmount(r.basis, m);
@@ -150,7 +169,7 @@ export function priceLine(
     // Nothing of that kind was seen (no beds, no bushes): don't quote a minimum for work that isn't there.
     return unpriced;
   }
-  const price = Math.max(r.min, Math.round(r.rate * amount));
+  const price = priceFor(r.rate, r.min, amount);
   if (!(price > 0)) return unpriced;
   return { slug: service.slug, name: service.name, price, per: r.per, basis_note: BASIS_NOUN[r.basis](amount) };
 }
