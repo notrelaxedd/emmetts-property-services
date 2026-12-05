@@ -87,7 +87,7 @@ export function PropertyMap({ target, onArrive, className }: Props) {
           center: [START.lng, START.lat],
           zoom: globeZoom(container),
           interactive: false,
-          attributionControl: { compact: true },
+          attributionControl: false,
           fadeDuration: 0,
         });
         mapRef.current = map;
@@ -184,6 +184,8 @@ export function PropertyMap({ target, onArrive, className }: Props) {
       {/* Inline, not a class: MapLibre's stylesheet sets `.maplibregl-map { position: relative }`, and in the
           production CSS order that beats Tailwind's `absolute`, collapsing the map to zero height. */}
       <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
+      {/* Esri's imagery terms ask for a credit; plain small text instead of MapLibre's info button. */}
+      <p className="absolute bottom-1 right-2 z-10 text-[10px] leading-none text-white/55">Imagery &copy; Esri</p>
       {failed && target && (
         // eslint-disable-next-line @next/next/no-img-element -- one still from the imagery server, sized by the card
         <img
