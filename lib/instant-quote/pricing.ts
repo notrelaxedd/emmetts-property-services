@@ -56,6 +56,8 @@ export const DEFAULT_INSTANT_RATES: InstantRates = {
   "snow-removal": { enabled: true, basis: "paved_sqft", rate: 0.05, min: 50, per: "per push" },
   "pressure-washing": { enabled: true, basis: "driveway_sqft", rate: 0.35, min: 100, per: "" },
   "lawn-mowing": { enabled: true, basis: "lawn_sqft", rate: 0.008, min: 50, per: "per mow" },
+  aeration: { enabled: true, basis: "lawn_sqft", rate: 0.018, min: 90, per: "" },
+  overseeding: { enabled: true, basis: "lawn_sqft", rate: 0.03, min: 120, per: "" },
   edging: { enabled: true, basis: "lawn_sqft", rate: 0.005, min: 30, per: "" },
   mulching: { enabled: true, basis: "beds_sqft", rate: 1.25, min: 150, per: "" },
   "bed-cleanout": { enabled: true, basis: "beds_sqft", rate: 0.6, min: 100, per: "" },

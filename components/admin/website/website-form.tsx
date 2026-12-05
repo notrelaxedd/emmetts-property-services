@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
-import { BASIS_LABELS, INSTANT_BASES, priceFor, type InstantBasis, type InstantRates } from "@/lib/instant-quote/pricing"
+import { BASIS_LABELS, DEFAULT_INSTANT_RATES, INSTANT_BASES, priceFor, type InstantBasis, type InstantRate, type InstantRates } from "@/lib/instant-quote/pricing"
 
 type Row = { enabled: boolean; basis: InstantBasis; rate: string; min: string; per: string }
 
@@ -22,6 +22,19 @@ const EXAMPLE: Record<InstantBasis, { amount: number; text: string }> = {
   roof_sqft: { amount: 1600, text: "a 1,600 sq ft roof" },
   bush_count: { amount: 8, text: "8 bushes" },
   flat: { amount: 0, text: "" },
+}
+
+const NO_DEFAULT: Row = { enabled: false, basis: "flat", rate: "0", min: "0", per: "" }
+const toRow = (r: InstantRate | undefined): Row => (r ? { enabled: r.enabled, basis: r.basis, rate: String(r.rate), min: String(r.min), per: r.per } : NO_DEFAULT)
+const sameRow = (a: Row, b: Row) => a.enabled === b.enabled && a.basis === b.basis && Number(a.rate) === Number(b.rate) && Number(a.min) === Number(b.min) && a.per.trim() === b.per.trim()
+
+/** "Starting price: $0.05 per sq ft of driveway + walks, $50 minimum, shown as per push." */
+function defaultText(d: InstantRate | undefined): string {
+  if (!d) return "No starting price for this one: it shows “We’ll price it” until you set a rate."
+  const per = d.per ? `, shown as ${d.per}` : ""
+  if (d.basis === "flat") return `Starting price: flat ${d.min.toLocaleString("en-US")}${per}.`
+  const unit = d.basis === "bush_count" ? "per bush" : `per sq ft of ${BASIS_LABELS[d.basis].replace(/ (.*)$/, "").toLowerCase()}`
+  return `Starting price: ${d.rate} ${unit}, ${d.min.toLocaleString("en-US")} minimum${per}.`
 }
 
 function example(row: Row): string {
@@ -49,15 +62,7 @@ export function WebsiteForm({
   const [home, setHome] = React.useState(homePage)
   const [rows, setRows] = React.useState<Record<string, Row>>(() =>
     Object.fromEntries(
-      services.map((s) => {
-        const r = rates[s.slug]
-        return [
-          s.slug,
-          r
-            ? { enabled: r.enabled, basis: r.basis, rate: String(r.rate), min: String(r.min), per: r.per }
-            : { enabled: false, basis: "flat" as InstantBasis, rate: "0", min: "0", per: "" },
-        ]
-      }),
+      services.map((s) => [s.slug, toRow(rates[s.slug])]),
     ),
   )
   const set = (slug: string, patch: Partial<Row>) => setRows((cur) => ({ ...cur, [slug]: { ...cur[slug], ...patch } }))
@@ -112,8 +117,7 @@ export function WebsiteForm({
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Instant quote prices</CardTitle>
           <CardDescription>
-            The website measures the property from a satellite photo, then charges the rate times what it measured, never less than the minimum, rounded to a clean number (the nearest $5, or left alone when it ends in 9). Change any number here and the site uses it
-            right away.
+            The website measures the property from a satellite photo, then charges the rate times what it measured, never less than the minimum, rounded to a clean number (the nearest $5, or left alone when it ends in 9). Change any number here, press Save, and the quote on the home page and the snow page uses it right away. Each service shows its starting price underneath, with a reset if you want it back.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -164,6 +168,18 @@ export function WebsiteForm({
                   </div>
                 </div>
                 <p className="mt-2 text-sm text-ink-muted">{example(r)}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-muted">
+                  <span>{defaultText(DEFAULT_INSTANT_RATES[s.slug])}</span>
+                  {!sameRow(r, toRow(DEFAULT_INSTANT_RATES[s.slug])) && (
+                    <button
+                      type="button"
+                      className="text-brand-green-dark underline underline-offset-4 hover:no-underline"
+                      onClick={() => set(s.slug, toRow(DEFAULT_INSTANT_RATES[s.slug]))}
+                    >
+                      Reset to starting price
+                    </button>
+                  )}
+                </p>
               </div>
             )
           })}

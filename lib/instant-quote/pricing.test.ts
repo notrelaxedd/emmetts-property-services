@@ -119,8 +119,14 @@ describe("mergeRates", () => {
   });
 
   it("accepts a rate for a service that has no default", () => {
-    const r = mergeRates({ aeration: { basis: "lawn_sqft", rate: 0.02, min: 80, per: "", enabled: true } });
-    expect(r.aeration.rate).toBe(0.02);
+    const r = mergeRates({ "junk-removal": { basis: "flat", rate: 0, min: 150, per: "", enabled: true } });
+    expect(r["junk-removal"].min).toBe(150);
+  });
+
+  it("prices aeration and overseeding off the lawn by default", () => {
+    expect(priceLine({ slug: "aeration", name: "Core Aeration" }, m, DEFAULT_INSTANT_RATES).price).toBe(110);
+    expect(priceLine({ slug: "overseeding", name: "Overseeding" }, m, DEFAULT_INSTANT_RATES).price).toBe(180);
+    expect(priceLine({ slug: "aeration", name: "Core Aeration" }, { ...m, lawn_sqft: 2000 }, DEFAULT_INSTANT_RATES).price).toBe(90);
   });
 });
 
