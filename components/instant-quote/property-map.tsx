@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
-import { ESRI_IMAGERY_URL, frameExportUrl } from "@/lib/instant-quote/frame";
+import { ESRI_IMAGERY_URL, tileUrlAt } from "@/lib/instant-quote/frame";
 import { cn } from "@/lib/utils";
 
 /**
@@ -19,7 +19,8 @@ const SAT_TILES =
 
 /** Where the globe faces while it waits: North America, tipped so Ohio rides near the middle. */
 const START = { lng: -81.84, lat: 28 };
-const HOUSE_ZOOM = 18.6;
+/** Close enough to fill the card with the house and its driveway, not so close the photo goes soft. */
+const HOUSE_ZOOM = 18.1;
 const FLY_MS = 6500;
 /** Degrees of longitude per second while idling. */
 const SPIN_DEG_PER_S = 5;
@@ -189,7 +190,7 @@ export function PropertyMap({ target, onArrive, className }: Props) {
       {failed && target && (
         // eslint-disable-next-line @next/next/no-img-element -- one still from the imagery server, sized by the card
         <img
-          src={frameExportUrl(ESRI_IMAGERY_URL, target.lat, target.lng, { format: "jpg" })}
+          src={tileUrlAt(ESRI_IMAGERY_URL, target.lat, target.lng, 18)}
           alt=""
           className="absolute inset-0 size-full object-cover"
         />

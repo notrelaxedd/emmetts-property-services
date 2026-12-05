@@ -7,6 +7,7 @@ import { measureProperty } from "@/lib/ai/claude";
 import { opsConfig } from "@/lib/config";
 import type { Lead } from "@/lib/db/types";
 import { geocode, haversineMiles, lookupParcel } from "@/lib/geo";
+import { findHouse } from "@/lib/instant-quote/house";
 import { FRAME_FEET, FRAME_SQFT, fetchAerial } from "@/lib/instant-quote/imagery";
 import {
   clampMeasurements,
@@ -66,13 +67,34 @@ export async function locateAddress(input: { address: string }): Promise<LocateR
       const hit = await geocode(q, { provider });
       if (!hit) continue;
       if (!inArea(hit.lat, hit.lng)) return { ok: false, error: OUT_OF_AREA };
-      return { ok: true, lat: hit.lat, lng: hit.lng, address: tidyAddress(hit.formatted) || address };
+      // Geocoders answer with a point on the street; move it onto the roof.
+      const house = await findHouse({ lat: hit.lat, lng: hit.lng, address });
+      return { ok: true, lat: house.lat, lng: house.lng, address: tidyAddress(hit.formatted) || address };
     }
   } catch (e) {
     console.error("[instant-quote] geocode failed:", e instanceof Error ? e.message : e);
     return { ok: false, error: `We couldn't look that address up just now. Try again, or ${callUs.charAt(0).toLowerCase()}${callUs.slice(1)}` };
   }
   return { ok: false, error: "We couldn't find that address. Add the city and ZIP and try again." };
+}
+
+/**
+ * Autocomplete already gave the browser a spot, but it can sit at the curb too: move it onto the roof.
+ * Never fails: when nothing better is found it answers with the spot it was given.
+ */
+export async function centerOnHouse(input: { lat: number; lng: number; address: string }): Promise<{ lat: number; lng: number }> {
+  const lat = Number(input?.lat);
+  const lng = Number(input?.lng);
+  const address = typeof input?.address === "string" ? input.address.trim().slice(0, 300) : "";
+  const given = { lat, lng };
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return given;
+  if (!inArea(lat, lng) || !instantLocateLimiter.hit(clientIpFrom(headers())).ok) return given;
+  try {
+    const house = await findHouse({ lat, lng, address });
+    return { lat: house.lat, lng: house.lng };
+  } catch {
+    return given;
+  }
 }
 
 /** "123 MAIN ST, ROCKY RIVER, OH, 44116" (Census) → "123 Main St, Rocky River, OH 44116"; drops a trailing country. */

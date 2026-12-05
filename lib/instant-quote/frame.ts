@@ -23,6 +23,19 @@ export function frameBbox(lat: number, lng: number): [number, number, number, nu
   return [r(lng - halfLng), r(lat - halfLat), r(lng + halfLng), r(lat + halfLat)];
 }
 
+/** Where a point falls on the web-mercator tile grid at zoom `z`, in pixels (256 px tiles). */
+export function mercatorPx(lat: number, lng: number, z: number): { x: number; y: number } {
+  const size = 256 * 2 ** z;
+  const s = Math.sin((lat * Math.PI) / 180);
+  return { x: ((lng + 180) / 360) * size, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size };
+}
+
+/** One cached map tile from an ArcGIS tiled service: the tile at zoom `z` that contains the point. */
+export function tileUrlAt(service: string, lat: number, lng: number, z: number): string {
+  const p = mercatorPx(lat, lng, z);
+  return `${service.replace(/\/+$/, "")}/tile/${z}/${Math.floor(p.y / 256)}/${Math.floor(p.x / 256)}`;
+}
+
 /** An ArcGIS MapServer `export` URL for the frame: one square image, north up. */
 export function frameExportUrl(service: string, lat: number, lng: number, extra: Record<string, string>): string {
   const u = new URL(`${service.replace(/\/+$/, "")}/export`);

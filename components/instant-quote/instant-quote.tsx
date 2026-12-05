@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, Loader2, MapPin } from "lucide-react";
-import { claimInstantQuote, getInstantQuote, locateAddress, type InstantFacts } from "@/app/actions/instant-quote";
+import { centerOnHouse, claimInstantQuote, getInstantQuote, locateAddress, type InstantFacts } from "@/app/actions/instant-quote";
 import { PropertyMap, type MapTarget } from "@/components/instant-quote/property-map";
 import { AddressAutocomplete, type PickedPlace } from "@/components/quote/address-autocomplete";
 import { CallLink } from "@/components/site/call-link";
@@ -93,14 +93,31 @@ export function InstantQuote({ services, defaultServices = [], page, className }
     setStage("flying");
   }, []);
 
+  /** We have a spot from autocomplete; it can sit at the curb, so ask the server for the roof first. */
+  const goToHouse = useCallback(
+    async (p: Place) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const house = await centerOnHouse(p);
+        goTo({ ...p, lat: house.lat, lng: house.lng });
+      } catch {
+        goTo(p);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [goTo],
+  );
+
   /** Google suggestion picked: we already have the spot, so go straight there. */
   const onPick = useCallback(
     (p: PickedPlace) => {
       if (p.lat === null || p.lng === null) return;
       const address = [p.street, p.city, [p.state, p.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-      goTo({ lat: p.lat, lng: p.lng, address });
+      void goToHouse({ lat: p.lat, lng: p.lng, address });
     },
-    [goTo],
+    [goToHouse],
   );
 
   async function submitAddress(e: FormEvent<HTMLFormElement>) {
@@ -117,7 +134,7 @@ export function InstantQuote({ services, defaultServices = [], page, className }
     const lat = Number(text("lat") || NaN);
     const lng = Number(text("lng") || NaN);
     if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      goTo({ lat, lng, address });
+      await goToHouse({ lat, lng, address });
       return;
     }
     setBusy(true);

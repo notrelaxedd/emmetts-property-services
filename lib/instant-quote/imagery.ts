@@ -6,7 +6,7 @@
  * Server only (uses sharp). Plain Node: no next/* imports.
  */
 import { COUNTY_IMAGERY_URL, COUNTY_PARCELS_URL } from "../geo/map";
-import { ESRI_IMAGERY_URL, frameExportUrl } from "./frame";
+import { ESRI_IMAGERY_URL, FRAME_PX, frameBbox, frameExportUrl, mercatorPx } from "./frame";
 
 export { FRAME_FEET, FRAME_SQFT } from "./frame";
 
@@ -59,7 +59,58 @@ export async function fetchAerial(lat: number, lng: number, opts: { fetchImpl?: 
       return { data: photo, mediaType: "image/jpeg", hasLotLines: false, source: "county" };
     }
   }
-  const esri = await fetchImage(f, frameExportUrl(ESRI_IMAGERY_URL, lat, lng, { format: "jpg" }));
+  const esri = await esriFrame(f, lat, lng);
   if (esri && esri.length >= MIN_IMAGE_BYTES) return { data: esri, mediaType: "image/jpeg", hasLotLines: false, source: "esri" };
   return null;
+}
+
+const TILE_PX = 256;
+const ESRI_ZOOM = 19;
+
+/**
+ * The frame from Esri World Imagery. That service only hands out its cached map tiles (its `export`
+ * endpoint answers 500), so fetch the few tiles the frame touches, lay them side by side and cut the
+ * frame out. Null when any tile is missing: a photo with a hole in it would be measured wrong.
+ */
+async function esriFrame(f: typeof fetch, lat: number, lng: number): Promise<Uint8Array | null> {
+  try {
+    const [west, south, east, north] = frameBbox(lat, lng);
+    const nw = mercatorPx(north, west, ESRI_ZOOM);
+    const se = mercatorPx(south, east, ESRI_ZOOM);
+    const tx0 = Math.floor(nw.x / TILE_PX);
+    const ty0 = Math.floor(nw.y / TILE_PX);
+    const tx1 = Math.floor(se.x / TILE_PX);
+    const ty1 = Math.floor(se.y / TILE_PX);
+    const jobs: Promise<{ input: Buffer; left: number; top: number } | null>[] = [];
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        jobs.push(
+          fetchImage(f, `${ESRI_IMAGERY_URL}/tile/${ESRI_ZOOM}/${ty}/${tx}`).then((tile) =>
+            tile ? { input: Buffer.from(tile), left: (tx - tx0) * TILE_PX, top: (ty - ty0) * TILE_PX } : null,
+          ),
+        );
+      }
+    }
+    if (jobs.length > 36) return null;
+    const tiles = await Promise.all(jobs);
+    if (tiles.some((t) => t === null)) return null;
+
+    const sharp = (await import("sharp")).default;
+    const sheet = await sharp({
+      create: { width: (tx1 - tx0 + 1) * TILE_PX, height: (ty1 - ty0 + 1) * TILE_PX, channels: 3, background: "#000" },
+    })
+      .composite(tiles as { input: Buffer; left: number; top: number }[])
+      .png()
+      .toBuffer();
+    const side = Math.max(1, Math.round(Math.min(se.x - nw.x, se.y - nw.y)));
+    const out = await sharp(sheet)
+      .extract({ left: Math.round(nw.x - tx0 * TILE_PX), top: Math.round(nw.y - ty0 * TILE_PX), width: side, height: side })
+      .resize(FRAME_PX, FRAME_PX)
+      .jpeg({ quality: 88 })
+      .toBuffer();
+    return new Uint8Array(out);
+  } catch (e) {
+    console.warn("[instant-quote] could not build the Esri photo:", e instanceof Error ? e.message : e);
+    return null;
+  }
 }
