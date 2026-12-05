@@ -17,7 +17,7 @@ const rule = { base: 30, per_acre: 60, tree_cover: { none: 1, light: 1.2, medium
 function service(id: string, name: string, over: Partial<Service> = {}): Service {
   return {
     id, created_at: T0, updated_at: T0, slug: id, name, active: true, auto_quote: true, default_crew_size: 2,
-    minutes_rule: rule, seasonal: "all", sort_order: 0, ...over,
+    minutes_rule: rule, seasonal: "all", sort_order: 0, door_enabled: true, door_prices: {}, ...over,
   };
 }
 

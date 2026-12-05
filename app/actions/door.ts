@@ -1,122 +1,79 @@
 "use server";
 
 import { headers } from "next/headers";
-import {
-  doorAddress,
-  doorFieldErrors,
-  doorNote,
-  doorPreferredDays,
-  doorDayLabel,
-  doorSchema,
-  doorWants,
-  parseDoorFormData,
-  type DoorFormState,
-  type DoorFormValues,
-} from "@/lib/door-schema";
-import type { Lead } from "@/lib/db/types";
-import { enqueueTask, upsertCustomer } from "@/lib/ops";
-import { clientIpFrom, doorRateLimiter } from "@/lib/rate-limit";
-import { localDate } from "@/lib/scheduler/time";
+import { createDoorBooking, loadDoorDays, type DoorBookingResult } from "@/lib/door/booking";
+import { doorBookingSchema, doorKnockSchema, firstIssue, type DoorBookingInput, type DoorKnockInput } from "@/lib/door/schema";
+import type { DoorDay } from "@/lib/door/slots";
+import { clientIpFrom, createRateLimiter, doorRateLimiter } from "@/lib/rate-limit";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
-/** The lead source for a booking made on `/door`. */
-const DOOR_PAGE_SOURCE = "door";
+const OFFLINE = "Booking isn't set up right now. Text the job to Caden or Emmett instead.";
 
-const errorState = (message: string, values: DoorFormValues, fieldErrors = {}): DoorFormState => ({
-  status: "error",
-  nonce: Date.now(),
-  message,
-  fieldErrors,
-  values,
-});
+/** Looking at the calendar is cheap, but the page has no sign-in: cap it per phone. */
+const slotsLimiter = createRateLimiter({ limit: 120, windowMs: 10 * 60 * 1000 });
+
+function siteUrl(): string {
+  const raw =
+    process.env.NEXT_PUBLIC_SITE_URL ??
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+  return raw.replace(/\/$/, "");
+}
 
 /**
- * A rep books a homeowner at the door. They pick themselves from the sales rep dropdown: the lead gets
- * `sales_rep_id` (for their commission) and their name as `door_rep`. Same path as the public quote form, so the job comes out the
- * same way: customer → lead (`source: door`, the picked weekday as the preferred day) → the quotes
- * worker prices it and puts the job on the "Needs a day" rail. The day the homeowner asked for goes
- * in the customer's notes (shown on the lead and customer pages) and the lead's utm. Nothing is sent
- * to the homeowner or the crew from here. Service role; Node runtime.
+ * Step 3 of `/door`: the days and start times for a job of `minutes`, straight from the calendar.
+ * A time already taken comes back `free: false`. Only free / booked is sent, never whose job it is.
  */
-export async function submitDoorBooking(_prev: DoorFormState, formData: FormData): Promise<DoorFormState> {
-  const { values, honeypot } = parseDoorFormData(formData);
-
-  // Bots fill the hidden field: pretend it worked, store nothing.
-  if (honeypot.trim() !== "") return { status: "ok", nonce: Date.now(), summary: "Booked." };
-
-  const parsed = doorSchema(localDate(new Date())).safeParse(values);
-  if (!parsed.success) return errorState("Fix the highlighted fields.", values, doorFieldErrors(parsed.error));
-  const data = parsed.data;
-
+export async function getDoorDays(minutes: number): Promise<{ ok: true; days: DoorDay[] } | { ok: false; reason: string }> {
   const db = getSupabaseAdmin();
-  if (!db) return errorState("Booking isn't set up right now. Text the job to Caden or Emmett instead.", values);
-
-  if (!doorRateLimiter.hit(clientIpFrom(headers())).ok) {
-    return errorState("Too many bookings in a few minutes. Wait a bit, or text the job to Caden or Emmett.", values);
-  }
-
+  if (!db) return { ok: false, reason: OFFLINE };
+  if (!slotsLimiter.hit(clientIpFrom(headers())).ok) return { ok: false, reason: "Too many refreshes. Wait a minute and try again." };
+  const length = Number.isFinite(minutes) ? Math.min(Math.max(Math.round(minutes), 15), 12 * 60) : 60;
   try {
-    // The rep must be on the list and not removed.
-    const { data: rep, error: repError } = await db.from("sales_reps").select("id, name").eq("id", data.rep).is("removed_at", null).maybeSingle();
-    if (repError) throw new Error(`rep lookup: ${repError.message}`);
-    if (!rep) return errorState("Fix the highlighted fields.", values, { rep: "Pick your name. Not on the list? Ask Caden or Emmett to add you." });
+    return { ok: true, days: await loadDoorDays(db, length) };
+  } catch (e) {
+    console.error("[door] slots failed:", e instanceof Error ? e.message : e);
+    return { ok: false, reason: "Couldn't load the schedule. Check your signal and try again." };
+  }
+}
 
-    let picked: { id: string; slug: string; name: string }[] = [];
-    if (data.services.length > 0) {
-      const { data: rows, error } = await db.from("services").select("id, slug, name").eq("active", true).in("slug", data.services);
-      if (error) throw new Error(`services lookup: ${error.message}`);
-      // Keep the order the rep ticked them in.
-      picked = data.services
-        .map((slug) => (rows ?? []).find((r) => r.slug === slug))
-        .filter((r): r is { id: string; slug: string; name: string } => !!r);
-    }
-    if (picked.length === 0 && data.other === "") {
-      return errorState("Fix the highlighted fields.", values, { services: "Those services aren't available right now." });
-    }
-    const names = picked.map((s) => s.name);
-
-    const address = doorAddress(data);
-    const note = doorNote(rep.name, data, names);
-    const customer = await upsertCustomer(db, { name: data.name, phone: data.phone, address });
-    // upsertCustomer never overwrites existing notes, so add the booking line on top of what's there.
-    const notes = customer.notes?.trim() ? `${note}\n${customer.notes.trim()}` : note;
-    const { error: notesError } = await db.from("customers").update({ notes }).eq("id", customer.id);
-    if (notesError) console.error(`[door] notes update failed (${customer.id}):`, notesError.message);
-
-    const leadRow: Partial<Lead> = {
-      customer_id: customer.id,
-      source: DOOR_PAGE_SOURCE,
-      utm: { source: DOOR_PAGE_SOURCE, medium: "rep", content: `wants ${data.date}` },
-      requested_service_ids: picked.map((s) => s.id),
-      // "Other" works like the quote form's "something else?": the quotes worker turns it into a line you price.
-      custom_request: data.other || null,
-      preferred_days: doorPreferredDays(data.date),
-      photo_paths: [],
-      status: "new",
-      flyer_worker_id: null,
-      door_rep: rep.name,
-      sales_rep_id: rep.id,
-    };
-    const { data: lead, error: leadError } = await db.from("leads").insert(leadRow).select("id").single();
-    if (leadError || !lead) throw new Error(`lead insert: ${leadError?.message ?? "no row returned"}`);
-
-    // Logged, not shown: the lead is saved and the owner sees it; a retry would only make a duplicate.
-    try {
-      await enqueueTask(db, { type: "quote", payload: { lead_id: lead.id }, dedupeKey: `quote:${lead.id}` });
-      if (data.other !== "") {
-        await enqueueTask(db, { type: "custom_summary", payload: { lead_id: lead.id }, dedupeKey: `custom_summary:${lead.id}` });
-      }
-    } catch (e) {
-      console.error(`[door] enqueue failed for lead ${lead.id}:`, e instanceof Error ? e.message : e);
-    }
-
-    return {
-      status: "ok",
-      nonce: Date.now(),
-      summary: `${data.name}, ${data.street}: ${doorWants(names, data.other)} on ${doorDayLabel(data.date)}.`,
-    };
+/**
+ * A rep books a homeowner at the door for a real day and time. The time is checked against the
+ * calendar again here, so two reps can't sell the same slot; the job goes on the calendar and the owner
+ * gets the usual "Call to confirm" card. Service role; Node runtime.
+ */
+export async function bookDoorJob(input: DoorBookingInput): Promise<DoorBookingResult> {
+  const parsed = doorBookingSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: firstIssue(parsed.error) };
+  const db = getSupabaseAdmin();
+  if (!db) return { ok: false, reason: OFFLINE };
+  if (!doorRateLimiter.hit(clientIpFrom(headers())).ok) {
+    return { ok: false, reason: "Too many bookings in a few minutes. Wait a bit, or text the job to Caden or Emmett." };
+  }
+  try {
+    return await createDoorBooking(db, parsed.data, { siteUrl: siteUrl() });
   } catch (e) {
     console.error("[door] booking failed:", e instanceof Error ? e.message : e);
-    return errorState("That didn't save. Try again, or text the job to Caden or Emmett.", values);
+    return { ok: false, reason: "That didn't save. Try again, or text the job to Caden or Emmett." };
+  }
+}
+
+/** "No answer" / "End of sale / No sale": the door is logged against the rep. Nothing else happens. */
+export async function logDoorKnock(input: DoorKnockInput): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const parsed = doorKnockSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: firstIssue(parsed.error) };
+  const db = getSupabaseAdmin();
+  if (!db) return { ok: false, reason: OFFLINE };
+  if (!slotsLimiter.hit(clientIpFrom(headers())).ok) return { ok: false, reason: "Too many taps. Wait a minute and try again." };
+  const d = parsed.data;
+  try {
+    const rep = await db.from("sales_reps").select("id").eq("id", d.rep).is("removed_at", null).maybeSingle();
+    if (rep.error) throw new Error(rep.error.message);
+    if (!rep.data) return { ok: false, reason: "Pick your name. Not on the list? Ask Caden or Emmett to add you." };
+    const saved = await db.from("door_knocks").insert({ sales_rep_id: d.rep, outcome: d.outcome, address: d.address || null, step: d.step });
+    if (saved.error) throw new Error(saved.error.message);
+    return { ok: true };
+  } catch (e) {
+    console.error("[door] knock failed:", e instanceof Error ? e.message : e);
+    return { ok: false, reason: "That didn't save. Check your signal and try again." };
   }
 }

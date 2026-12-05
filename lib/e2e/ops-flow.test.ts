@@ -106,11 +106,11 @@ const rule = (base: number, per_acre: number): MinutesRule => ({
 
 const MOWING: Service = {
   id: id(), created_at: T0, updated_at: T0, slug: "lawn-mowing", name: "Lawn mowing", active: true, auto_quote: true,
-  default_crew_size: 1, minutes_rule: rule(45, 60), seasonal: "spring-summer", sort_order: 1,
+  default_crew_size: 1, minutes_rule: rule(45, 60), seasonal: "spring-summer", sort_order: 1, door_enabled: true, door_prices: {},
 };
 const FALL: Service = {
   id: id(), created_at: T0, updated_at: T0, slug: "fall-cleanup", name: "Fall leaf cleanup", active: true, auto_quote: true,
-  default_crew_size: 2, minutes_rule: rule(90, 120), seasonal: "fall", sort_order: 2,
+  default_crew_size: 2, minutes_rule: rule(90, 120), seasonal: "fall", sort_order: 2, door_enabled: true, door_prices: {},
 };
 
 const profile = (over: Partial<Profile>): Profile => ({
