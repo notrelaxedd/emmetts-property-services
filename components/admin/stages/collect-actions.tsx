@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label"
 import { NumberStepper } from "@/components/ui/number-stepper"
 
 /**
- * Collect for a finished job from the front page's Money stage: record cash or check
+ * Collect for a job from its sheet on the Jobs calendar: record cash or check
  * (`recordCashOrCheckPayment`) or email the card link (`sendQuote`), the same actions as the quote
  * page's Payment card.
  */

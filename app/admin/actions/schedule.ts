@@ -35,6 +35,7 @@ import { setJobCrew } from "@/lib/ops/job-crew"
 import { createOwnerJob } from "@/lib/ops/owner-jobs"
 import { localDate, zonedToUtc } from "@/lib/scheduler/time"
 import { requireSupabaseAdmin } from "@/lib/supabase/admin"
+import { recordCashOrCheckPayment, sendQuote } from "./quotes"
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string }
 
@@ -311,6 +312,63 @@ export async function markJobDone(jobId: string, hours: number): Promise<ActionR
     revalidatePath("/admin/money")
     revalidatePath("/crew", "layout")
     return { ok: true, message: changed ? "Job done. Collect payment from Money." : "Already marked done." }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+const Amount = z.number().positive("Enter the amount received.").max(1_000_000)
+const FinishSchema = z.object({
+  jobId: idSchema,
+  hours: z.number().min(0.25, "Enter the hours on site (at least 15 minutes).").max(24),
+  pay: z.discriminatedUnion("how", [
+    z.object({ how: z.literal("cash"), amount: Amount }),
+    z.object({ how: z.literal("check"), amount: Amount, checkNumber: z.string().trim().max(40).nullable() }),
+    z.object({ how: z.literal("card") }),
+    z.object({ how: z.literal("later") }),
+  ]),
+})
+
+/** How the customer paid, answered while marking the job done. `later` leaves it under "Owed to you". */
+export type FinishPay = z.infer<typeof FinishSchema>["pay"]
+
+/**
+ * "Job finished?" on the job sheet: marks the job done (`finishJob`, same as `markJobDone`) and takes the
+ * payment in the same step: records cash or a check, emails the card link, or leaves it owed.
+ * The job stays done when the payment step fails; the reason says so.
+ */
+export async function finishAndCollect(jobId: string, hours: number, pay: FinishPay): Promise<ActionResult> {
+  const session = await requireOwner()
+  const parsed = FinishSchema.safeParse({ jobId, hours, pay })
+  if (!parsed.success) return { ok: false, reason: parsed.error.issues.map((i) => i.message).join("; ") }
+  const p = parsed.data.pay
+  try {
+    const db = requireSupabaseAdmin()
+    const job = check(await db.from("jobs").select("id,quote_id").eq("id", parsed.data.jobId).maybeSingle(), "finishAndCollect(job)")
+    if (!job) return { ok: false, reason: "Job not found." }
+    await finishJob(db, job.id, { hours: parsed.data.hours, actor: actorOf(session) })
+    revalidate()
+    revalidatePath("/admin/money")
+    revalidatePath("/crew", "layout")
+
+    if (!job.quote_id) return { ok: true, message: "Job done." }
+    const quote = check(await db.from("quotes").select("paid_at").eq("id", job.quote_id).maybeSingle(), "finishAndCollect(quote)")
+    if (!quote || quote.paid_at) return { ok: true, message: "Job done." }
+    if (p.how === "later") return { ok: true, message: "Job done. It's under Owed to you on the Money page." }
+
+    const paid =
+      p.how === "card"
+        ? await sendQuote(job.quote_id)
+        : await recordCashOrCheckPayment(job.quote_id, {
+            method: p.how,
+            amount: p.amount,
+            check_number: p.how === "check" ? p.checkNumber : null,
+          })
+    if (!paid.ok) {
+      const what = p.how === "card" ? "the card link didn't send" : "the payment didn't save"
+      return { ok: false, reason: `The job is marked done, but ${what}: ${paid.error} Try again from Owed to you on the Money page.` }
+    }
+    return { ok: true, message: p.how === "card" ? "Job done. Card link emailed." : `Job done and paid by ${p.how}.` }
   } catch (e) {
     return fail(e)
   }

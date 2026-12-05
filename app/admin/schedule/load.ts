@@ -30,7 +30,7 @@ type QuoteRow = {
 /**
  * Turns job rows into what the schedule shows (customer, services, crew answers, quote / payment, and
  * the money: price, card fee, crew pay at each person's rate, take-home),
- * used by the schedule board (`/admin/schedule`) and the front page's Schedule stage. THROWS on a
+ * used by the schedule board (`/admin/schedule`). THROWS on a
  * query error.
  */
 export async function loadScheduleJobs(db: Db, jobs: Job[]): Promise<(j: Job) => ScheduleJob> {

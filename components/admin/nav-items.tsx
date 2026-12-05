@@ -3,7 +3,6 @@ import {
   BadgeDollarSign,
   CalendarClock,
   CalendarDays,
-  House,
   Inbox,
   MapPinned,
   Megaphone,
@@ -17,12 +16,11 @@ import {
 
 export type AdminNavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean; badge?: "pending" }
 
-/** Owner console navigation, in display order. */
+/** Owner console navigation, in display order. Jobs is first: it is where `/admin` lands. */
 export const adminNav: AdminNavItem[] = [
-  { href: "/admin", label: "Home", icon: House, exact: true },
+  { href: "/admin/schedule", label: "Jobs", icon: CalendarDays },
   { href: "/admin/inbox", label: "Inbox", icon: Inbox, badge: "pending" },
   { href: "/admin/ads", label: "Ads", icon: Megaphone },
-  { href: "/admin/schedule", label: "Jobs", icon: CalendarDays },
   { href: "/admin/mowing", label: "Mowing", icon: Sprout },
   { href: "/admin/snow", label: "Snow", icon: Snowflake },
   { href: "/admin/map", label: "Map", icon: MapPinned },
