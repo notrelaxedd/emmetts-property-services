@@ -510,6 +510,8 @@ export type SalesRep = Base & {
   /** 0.20 = 20% of each job they sell. */
   commission_rate: number;
   removed_at: string | null;
+  /** The admin (owner profile) this rep is; null for a door-only rep. Admins get a rep row automatically. */
+  profile_id: string | null;
 };
 
 export type CommissionMethod = "cash" | "venmo" | "zelle" | "check" | "other";

@@ -63,7 +63,7 @@ export default async function SalesRepsPage({ searchParams }: { searchParams: { 
       <Card>
         <CardHeader>
           <CardTitle>Add sales rep</CardTitle>
-          <CardDescription>They pick their name from the list on eodlawns.com/door, so every job they book is credited to them.</CardDescription>
+          <CardDescription>They pick their name from the list on eodlawns.com/door, so every job they book is credited to them. Admins are on the list already.</CardDescription>
         </CardHeader>
         <CardContent>
           <AddSalesRepForm />
@@ -86,6 +86,7 @@ export default async function SalesRepsPage({ searchParams }: { searchParams: { 
                       {rep.name}
                     </Link>
                     <Badge variant="outline">{rate}</Badge>
+                    {rep.profile_id ? <Badge variant="outline">Admin</Badge> : null}
                     {rep.removed_at ? <Badge variant="warning">Removed</Badge> : null}
                   </CardTitle>
                   <CardDescription>

@@ -65,6 +65,7 @@ export default async function SalesRepPage({ params }: { params: { id: string } 
           <span className="flex flex-wrap items-center gap-2">
             {rep.name}
             <Badge variant="outline">{rate} commission</Badge>
+            {rep.profile_id ? <Badge variant="outline">Admin</Badge> : null}
             {rep.removed_at ? <Badge variant="warning">Removed</Badge> : null}
           </span>
         }
