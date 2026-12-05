@@ -8,6 +8,7 @@ import {
   cancelJob,
   confirmBooking,
   editJobCrew,
+  finishAndCollect,
   releaseJob,
   remindCrew,
   setOwnersWorking,
@@ -38,6 +39,7 @@ import { zonedToUtc } from "@/lib/scheduler/time"
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS } from "@/lib/ops/payment-methods"
 import { CollectActions } from "@/components/admin/stages/collect-actions"
 import { CrewPicker } from "./crew-picker"
+import { FinishJob } from "./finish-job"
 import { CREW_ANSWER, fmtDuration, fmtMinutes, fmtPhone, hhmm, LOCKED_STATUSES, STATUS_LABEL, telHref } from "./status"
 import type { ScheduleDay, ScheduleJob } from "./types"
 
@@ -312,14 +314,24 @@ export function JobDialog({
             </form>
           ) : null}
 
+          {/* Done and paid in one step */}
+          {crewEditable ? (
+            <FinishJob
+              key={job.id}
+              job={job}
+              pending={pending}
+              onFinish={(hours, pay) => run(() => finishAndCollect(job.id, hours, pay), "Something didn't save", true)}
+            />
+          ) : null}
+
           {unpaid && job.quote && job.status !== "cancelled" ? (
             <div className="grid gap-2 rounded-md border border-amber-400 bg-amber-100 p-3 text-sm text-amber-950">
               <p>
                 <span className="font-semibold">
-                  {job.status === "done" ? "Collect" : "Not paid yet:"} {money(job.quote.priceTotal)}
+                  {job.status === "done" ? "Collect" : crewEditable ? "Paid before the job?" : "Not paid yet:"} {money(job.quote.priceTotal)}
                 </span>
                 {job.quote.paymentMethod ? ` by ${PAYMENT_METHOD_LABEL[job.quote.paymentMethod].toLowerCase()}` : ""}.
-                {job.status === "done" ? "" : " Already paid? Record it here."}
+                {job.status === "done" ? "" : crewEditable ? " Record it here without marking the job done." : " Already paid? Record it here."}
               </p>
               <CollectActions quoteId={job.quote.id} customerName={job.customerName} amount={job.quote.priceTotal} email={job.email} />
             </div>

@@ -77,7 +77,8 @@ export async function updateSalesRep(id: string, input: { name: string; phone: s
 
 /**
  * Take a rep off the /door dropdown. With no leads and no payouts they're deleted outright;
- * otherwise hidden (removed_at) so their jobs and pay stay on record.
+ * otherwise hidden (removed_at) so their jobs and pay stay on record. An admin's rep is always
+ * hidden, never deleted, so it isn't made again the next time their profile is saved.
  */
 export async function removeSalesRep(id: string): Promise<ActionResult> {
   await requireOwner()
@@ -90,8 +91,10 @@ export async function removeSalesRep(id: string): Promise<ActionResult> {
     ])
     check(leads, "count leads")
     check(payouts, "count payouts")
+    const rep = check(await db.from("sales_reps").select("profile_id").eq("id", id).maybeSingle(), "sales rep")
+    if (!rep) return { ok: false, reason: "Sales rep not found." }
     revalidatePath("/door")
-    if (!leads.count && !payouts.count) {
+    if (!leads.count && !payouts.count && !rep.profile_id) {
       check(await db.from("sales_reps").delete().eq("id", id), "delete sales rep")
       revalidate()
       return { ok: true, message: "Deleted." }

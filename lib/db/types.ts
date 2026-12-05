@@ -175,6 +175,32 @@ export type Service = Base & {
   minutes_rule: MinutesRule;
   seasonal: "spring-summer" | "fall" | "winter" | "all";
   sort_order: number;
+  /** false = hidden from the reps' list on /door. */
+  door_enabled: boolean;
+  /** Price quoted at the door by lawn size. A missing size = "Quote on site". */
+  door_prices: DoorPrices;
+};
+
+export type DoorSize = "small" | "medium" | "large" | "xl";
+export type DoorPrices = Partial<Record<DoorSize, number>>;
+
+/** `door_settings.hours`: weekday ("0" = Sunday) → local "HH:MM" window. No key = closed. */
+export type DoorHours = Partial<Record<string, { start: string; end: string }>>;
+
+/** Single row: when reps may book on /door. */
+export type DoorSettings = Base & {
+  hours: DoorHours;
+  /** Minutes between pickable start times. */
+  slot_step: number;
+  days_ahead: number;
+};
+
+/** A door on /door that did not end in a booking. */
+export type DoorKnock = Base & {
+  sales_rep_id: string | null;
+  outcome: "no_answer" | "no_sale";
+  address: string | null;
+  step: number;
 };
 
 export type Customer = Base & {
@@ -484,6 +510,8 @@ export type SalesRep = Base & {
   /** 0.20 = 20% of each job they sell. */
   commission_rate: number;
   removed_at: string | null;
+  /** The admin (owner profile) this rep is; null for a door-only rep. Admins get a rep row automatically. */
+  profile_id: string | null;
 };
 
 export type CommissionMethod = "cash" | "venmo" | "zelle" | "check" | "other";
@@ -511,6 +539,39 @@ export type Expense = Base & {
   category: string;
   amount: number;
   note: string | null;
+};
+
+/** One CSV statement uploaded on /admin/books. */
+export type BankImport = Base & {
+  filename: string;
+  row_count: number;
+  new_count: number;
+  imported_by: string | null;
+};
+
+export type BankLineStatus = "new" | "matched" | "set_aside";
+export type BankSetAside = "crew_pay" | "personal" | "transfer" | "other";
+
+/** One line on a bank statement. `amount` > 0 is money in, < 0 is money out. */
+export type BankTransaction = Base & {
+  import_id: string | null;
+  date: string;
+  description: string;
+  amount: number;
+  fingerprint: string;
+  status: BankLineStatus;
+  set_aside_as: BankSetAside | null;
+  /** "auto" for a sure match made on import, otherwise who checked it. */
+  matched_by: string | null;
+  matched_at: string | null;
+};
+
+/** What a bank line was checked against: a paid quote (`payment`) or an expense. */
+export type BankMatch = Base & {
+  transaction_id: string;
+  kind: "payment" | "expense";
+  ref_id: string;
+  amount: number;
 };
 
 export type AiUsage = Base & {
@@ -1006,8 +1067,13 @@ export type Database = {
       flyer_batches: Table<FlyerBatch>;
       flyer_scans: Table<FlyerScan>;
       sales_reps: Table<SalesRep>;
+      door_settings: Table<DoorSettings>;
+      door_knocks: Table<DoorKnock>;
       commission_payouts: Table<CommissionPayout>;
       expenses: Table<Expense>;
+      bank_imports: Table<BankImport>;
+      bank_transactions: Table<BankTransaction>;
+      bank_matches: Table<BankMatch>;
       ai_usage: Table<AiUsage>;
       settings: Table<Settings>;
       fleet_workers: Table<FleetWorker>;

@@ -1,9 +1,12 @@
+import type * as React from "react"
 import Link from "next/link"
-import { ChevronLeft, ChevronRight, Megaphone, Receipt, Wallet } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight, Megaphone, Receipt, Wallet } from "lucide-react"
+import { dateTime } from "@/components/admin/inbox/format"
 import { DeleteJobButton } from "@/components/admin/money/delete-job-button"
 import { ProfitEditor } from "@/components/admin/money/profit-editor"
 import { ExpenseForm, ExpensesTable } from "@/components/admin/money/expenses"
 import { PaidJobForm, type PaidJobCustomer } from "@/components/admin/money/paid-job-form"
+import { CollectActions } from "@/components/admin/stages/collect-actions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -12,6 +15,9 @@ import { PageHeader } from "@/components/ui/page-header"
 import { Stat } from "@/components/ui/stat"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { requireOwner } from "@/lib/auth/session"
+import type { PaymentMethod } from "@/lib/db/types"
+import { PAYMENT_METHOD_LABEL } from "@/lib/ops/payment-methods"
+import { check } from "@/lib/ops/types"
 import { localDate, zonedToUtc } from "@/lib/scheduler/time"
 import { requireSupabaseAdmin } from "@/lib/supabase/admin"
 import { cn } from "@/lib/utils"
@@ -141,12 +147,76 @@ async function load(month: string) {
     expenses: expenseRows,
     flyerWorkers: Array.from(flyerByWorker.values()).sort((a, b) => b.amount - a.amount),
     customers: (customerList.data ?? []) as PaidJobCustomer[],
+    owed: await loadOwed(db),
     isCurrent,
   }
 }
 
 function Money({ n, className }: { n: number; className?: string }) {
   return <span className={cn("tabular-nums", n < 0 && "text-destructive", className)}>{usd(n)}</span>
+}
+
+/** A section under "Details" that stays closed until tapped. `flush` drops the padding for a table. */
+function Fold({ title, hint, flush, children }: { title: string; hint?: React.ReactNode; flush?: boolean; children: React.ReactNode }) {
+  return (
+    <details className="group rounded-lg border border-ink/10 bg-white text-ink-body shadow-sm">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg p-4 font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDown className="size-5 shrink-0 text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      {hint ? <p className="px-4 pb-3 text-sm text-ink-muted">{hint}</p> : null}
+      <div className={flush ? "pb-2" : "px-4 pb-4"}>{children}</div>
+    </details>
+  )
+}
+
+type OwedRow = {
+  quoteId: string
+  name: string
+  email: string | null
+  amount: number
+  method: PaymentMethod | null
+  jobStatus: string | null
+  doneAt: string | null
+  startAt: string | null
+}
+
+/** Every confirmed quote not paid yet (what the inbox counts), minus cancelled jobs. Finished jobs first. */
+async function loadOwed(db: ReturnType<typeof requireSupabaseAdmin>): Promise<OwedRow[]> {
+  type Q = { id: string; customer_id: string; price_total: number; payment_method: PaymentMethod | null }
+  type J = { quote_id: string | null; status: string; start_at: string | null; completed_at: string | null }
+  const quotes = (check(
+    await db.from("quotes").select("id,customer_id,price_total,payment_method").eq("status", "accepted").is("paid_at", null).order("created_at", { ascending: false }).limit(200),
+    "owed quotes",
+  ) ?? []) as Q[]
+  if (!quotes.length) return []
+  const [jobsRes, customersRes] = await Promise.all([
+    db.from("jobs").select("quote_id,status,start_at,completed_at").in("quote_id", quotes.map((q) => q.id)),
+    db.from("customers").select("id,name,email").in("id", Array.from(new Set(quotes.map((q) => q.customer_id)))),
+  ])
+  const jobByQuote = new Map<string, J>()
+  for (const j of (check(jobsRes, "owed jobs") ?? []) as J[]) if (j.quote_id && !jobByQuote.has(j.quote_id)) jobByQuote.set(j.quote_id, j)
+  const customer = new Map(((check(customersRes, "owed customers") ?? []) as { id: string; name: string; email: string | null }[]).map((c) => [c.id, c]))
+  return quotes
+    .map((quote) => ({ quote, job: jobByQuote.get(quote.id) ?? null }))
+    .filter((r) => r.job?.status !== "cancelled")
+    .sort((a, b) => {
+      const ad = a.job?.status === "done" ? 0 : 1
+      const bd = b.job?.status === "done" ? 0 : 1
+      if (ad !== bd) return ad - bd
+      if (ad === 0) return (b.job?.completed_at ?? "").localeCompare(a.job?.completed_at ?? "")
+      return (a.job?.start_at ?? "9999").localeCompare(b.job?.start_at ?? "9999")
+    })
+    .map(({ quote, job }) => ({
+      quoteId: quote.id,
+      name: customer.get(quote.customer_id)?.name ?? "Customer",
+      email: customer.get(quote.customer_id)?.email ?? null,
+      amount: Number(quote.price_total),
+      method: quote.payment_method,
+      jobStatus: job?.status ?? null,
+      doneAt: job?.completed_at ?? null,
+      startAt: job?.start_at ?? null,
+    }))
 }
 
 export default async function MoneyPage({ searchParams }: { searchParams: { month?: string } }) {
@@ -160,6 +230,23 @@ export default async function MoneyPage({ searchParams }: { searchParams: { mont
   } catch (e) {
     error = e instanceof Error ? e.message : String(e)
   }
+  const s = data?.summary
+  const owedTotal = round2(sum(data?.owed ?? [], (r) => r.amount))
+  // Everything that came out of the month's money: Made − Spent = Kept.
+  const spent = s ? round2(s.fees + s.labor + s.expenses + s.flyerPay + s.aiSpend) : 0
+  const spentParts = s
+    ? (
+        [
+          [s.laborEstimated ? "crew (part estimated)" : "crew", s.labor],
+          ["expenses", s.expenses],
+          ["card fees", s.fees],
+          ["flyers", s.flyerPay],
+          ["AI", s.aiSpend],
+        ] as const
+      )
+        .filter(([, n]) => n > 0)
+        .map(([label, n]) => `${label} ${usd(n)}`)
+    : []
 
   return (
     <div className="space-y-5">
@@ -188,47 +275,74 @@ export default async function MoneyPage({ searchParams }: { searchParams: { mont
         <EmptyState icon={Wallet} title="Couldn't load the numbers" description={error ?? undefined} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-            <Stat label="Revenue" value={usd(data.summary.revenue)} hint="quotes paid this month (Stripe, cash, check)" />
-            <Stat label="Card fees" value={usd(data.summary.fees)} />
-            <Stat
-              label="Labor"
-              value={usd(data.summary.labor)}
-              hint={data.summary.laborEstimated ? "includes estimates" : "jobs completed"}
-            />
-            <Stat label="Expenses" value={usd(data.summary.expenses)} />
-            <Stat label="Flyer pay" value={usd(data.summary.flyerPay)} hint="flyers handed out this month" />
-            <Stat label={data.isCurrent ? "AI spend this month" : "AI spend"} value={usd(data.summary.aiSpend)} />
-            <Stat
-              label="Profit"
-              value={<Money n={data.summary.profit} />}
-              deltaTone={data.summary.profit >= 0 ? "up" : "down"}
-              hint="after fees, labor, expenses, flyers, AI"
-            />
-          </div>
-
           <Card>
             <CardHeader>
-              <CardTitle>Add a paid job</CardTitle>
-              <CardDescription>
+              <CardTitle>
+                Owed to you{data.owed.length ? <span className="tabular-nums"> · {usd(owedTotal)}</span> : null}
+              </CardTitle>
+              <CardDescription>Confirmed jobs not paid yet, finished ones first. Tap how they paid.</CardDescription>
+            </CardHeader>
+            <CardContent className={data.owed.length ? "p-0 pb-2" : undefined}>
+              {data.owed.length ? (
+                <ul className="divide-y divide-ink/10">
+                  {data.owed.map((r) => (
+                    <li key={r.quoteId} className="grid gap-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-2">
+                          <Link href={`/admin/quotes/${r.quoteId}`} className="font-semibold text-ink underline-offset-4 hover:underline">
+                            {r.name}
+                          </Link>
+                          <span className="font-semibold tabular-nums text-ink">{usd(r.amount)}</span>
+                          {r.method ? <Badge variant="outline">Said {PAYMENT_METHOD_LABEL[r.method].toLowerCase()}</Badge> : null}
+                        </p>
+                        <p className="text-xs text-ink-muted">
+                          {r.jobStatus === "done"
+                            ? `Done ${dateTime(r.doneAt)}`
+                            : r.jobStatus === "in_progress"
+                              ? "In progress"
+                              : r.startAt
+                                ? `Not done yet · on the calendar ${dateTime(r.startAt)}`
+                                : "Not done yet · needs a day"}
+                        </p>
+                      </div>
+                      <CollectActions quoteId={r.quoteId} customerName={r.name} amount={r.amount} email={r.email} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-muted">Nothing owed. Every confirmed job is paid.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Stat label="Made" value={usd(data.summary.revenue)} hint={`paid to you in ${monthLabel(month)}`} />
+            <Stat label="Spent" value={usd(spent)} hint={spentParts.length ? spentParts.join(" · ") : "nothing yet"} />
+            <Stat label="Kept" value={<Money n={data.summary.profit} />} hint="made minus spent" />
+          </div>
+
+          <h2 className="pt-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">Details</h2>
+
+          <Fold
+            title="Add a paid job"
+            hint={
+              <>
                 A job that&rsquo;s already done and paid. It counts on the day you pick. New customer?{" "}
                 <Link href="/admin/customers/new" className="font-medium text-ink underline underline-offset-4">
                   Add them
                 </Link>{" "}
                 first. Entered one twice? Delete it under Profit per job.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              </>
+            }
+          >
               <PaidJobForm today={today} defaultDate={month < today.slice(0, 7) ? `${month}-01` : today} customers={data.customers} />
-            </CardContent>
-          </Card>
+          </Fold>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Profit per job</CardTitle>
-              <CardDescription>Jobs paid or completed this month. Labor marked “est.” uses the quote until payouts are logged.</CardDescription>
-            </CardHeader>
-            <CardContent className={data.jobs.length ? "p-0 pb-2" : undefined}>
+          <Fold
+            title="Profit per job"
+            hint="Jobs paid or completed this month. Labor marked “est.” uses the quote until payouts are logged."
+            flush={data.jobs.length > 0}
+          >
               {data.jobs.length === 0 ? (
                 <EmptyState icon={Receipt} title="No jobs this month" description="Paid and completed jobs show up here." />
               ) : (
@@ -276,15 +390,9 @@ export default async function MoneyPage({ searchParams }: { searchParams: { mont
                   </TableBody>
                 </Table>
               )}
-            </CardContent>
-          </Card>
+          </Fold>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>By week</CardTitle>
-              <CardDescription>Mon–Sun weeks. AI spend is counted for the month only.</CardDescription>
-            </CardHeader>
-            <CardContent className="p-0 pb-2">
+          <Fold title="By week" hint="Mon–Sun weeks. AI spend is counted for the month only." flush>
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -322,15 +430,13 @@ export default async function MoneyPage({ searchParams }: { searchParams: { mont
                   </TableRow>
                 </TableFooter>
               </Table>
-            </CardContent>
-          </Card>
+          </Fold>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Flyer pay</CardTitle>
-              <CardDescription>Flyers handed out in {monthLabel(month)}, counted when they go out whether or not you’ve paid yet.</CardDescription>
-            </CardHeader>
-            <CardContent className={data.flyerWorkers.length ? "p-0 pb-2" : undefined}>
+          <Fold
+            title="Flyer pay"
+            hint={`Flyers handed out in ${monthLabel(month)}, counted when they go out whether or not you’ve paid yet.`}
+            flush={data.flyerWorkers.length > 0}
+          >
               {data.flyerWorkers.length === 0 ? (
                 <EmptyState icon={Megaphone} title="No flyers this month" description="Batches logged on a flyer worker's page show up here." />
               ) : (
@@ -359,15 +465,10 @@ export default async function MoneyPage({ searchParams }: { searchParams: { mont
                   </TableBody>
                 </Table>
               )}
-            </CardContent>
-          </Card>
+          </Fold>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Expenses</CardTitle>
-              <CardDescription>Fuel, equipment, supplies, ads and anything else.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <Fold title="Expenses" hint="Fuel, equipment, supplies, ads and anything else. Add one here.">
+            <div className="space-y-4">
               <ExpenseForm defaultDate={today.slice(0, 7) === month ? today : `${month}-01`} />
               {data.expenses.length ? (
                 <div className="-mx-4">
@@ -376,8 +477,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: { mont
               ) : (
                 <p className="text-sm text-ink-muted">No expenses logged for {monthLabel(month)}.</p>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </Fold>
         </>
       )}
     </div>
