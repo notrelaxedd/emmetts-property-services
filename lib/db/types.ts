@@ -801,6 +801,29 @@ export type SnowSettings = Base & {
 };
 export const SNOW_SETTINGS_ID = "00000000-0000-0000-0000-000000000001";
 
+// ---------- Website (home page switch + instant quote) ----------
+export type WebsiteSettings = Base & {
+  home_page: "default" | "snow";
+  instant_rates: Record<string, unknown>;
+};
+export const WEBSITE_SETTINGS_ID = "00000000-0000-0000-0000-000000000001";
+
+export type InstantQuoteRow = Base & {
+  address: string;
+  lat: number;
+  lng: number;
+  lot_acres: number | null;
+  measurements: Record<string, number> | null;
+  measured_by: "ai" | "none";
+  notes: string | null;
+  services: string[];
+  lines: Array<{ slug: string; name: string; price: number | null; per: string; basis_note: string }>;
+  name: string | null;
+  phone: string | null;
+  lead_id: string | null;
+  ip: string | null;
+};
+
 export type SnowPayMethod = "cash" | "card" | "check";
 export const SNOW_PAY_METHODS: SnowPayMethod[] = ["cash", "card", "check"];
 
@@ -999,6 +1022,8 @@ export type Database = {
       canvass_plans: Table<CanvassPlan>;
       canvass_summaries: Table<CanvassSummary>;
       canvass_settings: Table<CanvassSettings>;
+      website_settings: Table<WebsiteSettings>;
+      instant_quotes: Table<InstantQuoteRow>;
       snow_settings: Table<SnowSettings>;
       snow_customers: Table<SnowCustomer>;
       snow_pushes: Table<SnowPush>;

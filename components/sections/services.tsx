@@ -96,8 +96,9 @@ function ServiceRow({ service, index }: { service: Service; index: number }) {
   );
 }
 
-export function Services() {
-  const featured = services.find((s) => s.slug === content.services.featuredSlug) ?? services[0];
+/** `featuredSlug` overrides which service gets the "In season now" panel (the snow page features snow). */
+export function Services({ featuredSlug = content.services.featuredSlug }: { featuredSlug?: string } = {}) {
+  const featured = services.find((s) => s.slug === featuredSlug) ?? services[0];
   const rest = services.filter((s) => s.slug !== featured.slug);
 
   return (

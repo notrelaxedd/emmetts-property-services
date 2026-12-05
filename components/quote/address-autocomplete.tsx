@@ -188,11 +188,17 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "name" | "type"> & {
   cityRef?: RefObject<HTMLInputElement>;
   stateRef?: RefObject<HTMLInputElement>;
   zipRef?: RefObject<HTMLInputElement>;
+  /** Called when a suggestion is picked, after the inputs are filled (the instant quote flies to it). */
+  onPick?: (place: PickedPlace) => void;
 };
+export type PickedPlace = { street: string; city: string; state: string; zip: string; lat: number | null; lng: number | null };
 type Mode = "plain" | "element" | "classic";
 
-export function AddressAutocomplete({ className, defaultValue, cityRef, stateRef, zipRef, ...inputProps }: Props) {
+export function AddressAutocomplete({ className, defaultValue, cityRef, stateRef, zipRef, onPick, ...inputProps }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  // Read through a ref so a new callback each render doesn't rebuild the Google widget.
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
   const hostRef = useRef<HTMLDivElement>(null);
   const latRef = useRef<HTMLInputElement>(null);
   const lngRef = useRef<HTMLInputElement>(null);
@@ -299,7 +305,10 @@ export function AddressAutocomplete({ className, defaultValue, cityRef, stateRef
           }
           fillSiblings(parts);
           const loc = place.location;
-          setCoords(loc ? coord(loc.lat.bind(loc)) : null, loc ? coord(loc.lng.bind(loc)) : null);
+          const lat = loc ? coord(loc.lat.bind(loc)) : null;
+          const lng = loc ? coord(loc.lng.bind(loc)) : null;
+          setCoords(lat, lng);
+          onPickRef.current?.({ ...parts, street: street || input.value, lat, lng });
         } catch {
           /* keep what the user typed; the server geocodes it */
         }
@@ -359,7 +368,10 @@ export function AddressAutocomplete({ className, defaultValue, cityRef, stateRef
           const parts = partsFromComponents(fromClassic(place.address_components));
           input.value = streetFor(parts, place.formatted_address);
           fillSiblings(parts);
-          setCoords(coord(loc.lat.bind(loc)), coord(loc.lng.bind(loc)));
+          const lat = coord(loc.lat.bind(loc));
+          const lng = coord(loc.lng.bind(loc));
+          setCoords(lat, lng);
+          onPickRef.current?.({ ...parts, street: input.value, lat, lng });
         } catch {
           clearCoords();
         }

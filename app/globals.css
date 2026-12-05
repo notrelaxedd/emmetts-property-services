@@ -155,6 +155,197 @@
   }
 }
 
+/* ---------- Snow page (components/sections/snow-scene.tsx) and the instant quote card ----------
+   Still by default: the plow is parked mid-run with the road half cleared, flakes hang in the sky. */
+
+.snow-flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  background: #fff;
+  transform: translate3d(0, var(--snow-rest, 200px), 0);
+}
+/* A light card on a dark panel (the quote card in the snow hero): back to the forest focus ring. */
+.on-dark .on-light :focus-visible {
+  outline-color: theme("colors.forest");
+}
+/* Step headings take focus from script only, so a screen reader lands on them; no ring to draw. */
+.on-light h2[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+.plow-run {
+  width: calc(100% + 15rem);
+  transform: translate3d(-48%, 0, 0);
+}
+.plow-wheel,
+.shovel-arm,
+.shovel-puff,
+.plow-spray {
+  transform-box: fill-box;
+}
+.plow-wheel {
+  transform-origin: center;
+}
+.shovel-arm {
+  transform-box: view-box;
+  transform-origin: 24px 19px;
+}
+.shovel-puff {
+  opacity: 0;
+}
+
+/* The pin on the visitor's roof, and the scan that runs while their lot is measured. */
+.iq-pin {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #fafaf6;
+  border: 4px solid #be4c23;
+  box-shadow: 0 0 0 0 rgba(250, 250, 246, 0.7), 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+.iq-scan {
+  background: linear-gradient(rgba(14, 44, 28, 0.25), rgba(14, 44, 28, 0.25));
+}
+.iq-scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 3px;
+  background: #fafaf6;
+  box-shadow: 0 0 18px 6px rgba(191, 214, 224, 0.75);
+}
+.iq-corner {
+  position: absolute;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-color: #fafaf6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .snow-flake {
+    animation: snow-fall linear infinite;
+  }
+  .plow-run {
+    animation: plow-run 20s linear 0.8s infinite both;
+  }
+  .plow-wheel {
+    animation: wheel-spin 0.7s linear infinite;
+  }
+  .plow-beacon {
+    animation: beacon 0.9s steps(2, jump-none) infinite;
+  }
+  .plow-spray {
+    animation: plow-spray 0.6s ease-out infinite;
+  }
+  .shovel-arm {
+    animation: shovel 2.6s var(--ease-out-quart) infinite;
+  }
+  .shovel-puff {
+    animation: shovel-puff 2.6s ease-out infinite;
+  }
+  .iq-pin {
+    animation: pin-pulse 1.8s ease-out infinite;
+  }
+  .iq-scan-line {
+    animation: scan 1.8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes snow-fall {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(var(--snow-drift, 0px), 1100px, 0);
+  }
+}
+/* Across in the first half, hold the cleared road, then let it snow over again. */
+@keyframes plow-run {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 1;
+  }
+  48% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  86% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+}
+@keyframes wheel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes beacon {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.25;
+  }
+}
+@keyframes plow-spray {
+  from {
+    transform: translate3d(-6px, 8px, 0);
+    opacity: 0.9;
+  }
+  to {
+    transform: translate3d(8px, -8px, 0);
+    opacity: 0;
+  }
+}
+@keyframes shovel {
+  0%,
+  38% {
+    transform: rotate(10deg);
+  }
+  58% {
+    transform: rotate(-42deg);
+  }
+  100% {
+    transform: rotate(10deg);
+  }
+}
+@keyframes shovel-puff {
+  0%,
+  50% {
+    opacity: 0;
+    transform: translate3d(-8px, 10px, 0);
+  }
+  60% {
+    opacity: 1;
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translate3d(8px, -12px, 0);
+  }
+}
+@keyframes pin-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgba(250, 250, 246, 0.7), 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+  to {
+    box-shadow: 0 0 0 18px rgba(250, 250, 246, 0), 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+}
+@keyframes scan {
+  from {
+    top: 6%;
+  }
+  to {
+    top: 94%;
+  }
+}
+
 @keyframes line-rise {
   from {
     transform: translate3d(0, 105%, 0);

@@ -32,6 +32,9 @@ import {
   MESSAGE_SYSTEM_PROMPT,
   MESSAGE_TOOL_DESCRIPTION,
   MESSAGE_TOOL_NAME,
+  PROPERTY_MEASURE_SYSTEM_PROMPT,
+  PROPERTY_MEASURE_TOOL_DESCRIPTION,
+  PROPERTY_MEASURE_TOOL_NAME,
   TREE_COVER_SYSTEM_PROMPT,
   TREE_COVER_TOOL_DESCRIPTION,
   TREE_COVER_TOOL_NAME,
@@ -42,8 +45,10 @@ import {
   customRequestOutputSchema,
   formatZodIssues,
   messageOutputSchema,
+  propertyMeasureOutputSchema,
   toToolInputSchema,
   treeCoverOutputSchema,
+  type PropertyMeasureOutput,
   type AdDraft,
   type AiMessageKind,
   type BusinessContext,
@@ -442,6 +447,46 @@ export async function estimateFromPhotos(
         `</request>\n\nJudge the tree cover and submit it with the ${TREE_COVER_TOOL_NAME} tool.`;
       return [...photos.blocks, { type: "text", text }];
     },
+    effort: "low",
+    opts,
+  });
+}
+
+/**
+ * Measure one property from a straight-down aerial photo (the website's instant quote). The caller
+ * supplies the image bytes and how many feet the square photo covers; the numbers come back raw, so
+ * the caller clamps them to the lot (lib/instant-quote/pricing.ts `clampMeasurements`).
+ */
+export async function measureProperty(
+  db: Db,
+  input: {
+    image: { data: Uint8Array; mediaType: "image/jpeg" | "image/png" };
+    /** Feet the photo covers on each side. */
+    frameFeet: number;
+    lotAcres: number | null;
+    /** True when the county's lot lines are drawn on the photo. */
+    hasLotLines: boolean;
+  },
+  opts: AiCallOptions = {},
+): Promise<PropertyMeasureOutput> {
+  const text =
+    `<request>\nphoto_covers_feet: ${Math.round(input.frameFeet)} by ${Math.round(input.frameFeet)}\n` +
+    `lot_acres: ${input.lotAcres ?? "unknown"}\nlot_lines_drawn: ${input.hasLotLines ? "yes" : "no"}\n</request>\n\n` +
+    `Measure the property at the centre of the photo and submit it with the ${PROPERTY_MEASURE_TOOL_NAME} tool.`;
+  return runStructured({
+    db,
+    task: "measure_property",
+    toolName: PROPERTY_MEASURE_TOOL_NAME,
+    toolDescription: PROPERTY_MEASURE_TOOL_DESCRIPTION,
+    schema: propertyMeasureOutputSchema,
+    system: PROPERTY_MEASURE_SYSTEM_PROMPT,
+    content: async () => [
+      {
+        type: "image",
+        source: { type: "base64", media_type: input.image.mediaType, data: Buffer.from(input.image.data).toString("base64") },
+      },
+      { type: "text", text },
+    ],
     effort: "low",
     opts,
   });

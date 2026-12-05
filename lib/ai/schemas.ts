@@ -58,6 +58,20 @@ export const treeCoverOutputSchema = z.object({
 });
 export type TreeCoverEstimate = z.infer<typeof treeCoverOutputSchema>;
 
+const sqft = z.number().min(0).max(500_000);
+/** Areas measured off one aerial photo for the website's instant quote (lib/instant-quote). */
+export const propertyMeasureOutputSchema = z.object({
+  driveway_sqft: sqft,
+  walkway_sqft: sqft,
+  lawn_sqft: sqft,
+  beds_sqft: sqft,
+  roof_sqft: sqft,
+  bush_count: z.number().min(0).max(500),
+  confidence: z.number().min(0).max(1),
+  notes: z.string().trim().max(600),
+});
+export type PropertyMeasureOutput = z.infer<typeof propertyMeasureOutputSchema>;
+
 const shortLine = (max: number) => z.string().trim().min(1).max(max);
 const streetNote = z.object({ street: shortLine(80), why: shortLine(300) });
 

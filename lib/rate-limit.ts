@@ -51,6 +51,12 @@ export const quoteRateLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60 
 /** Door booking page (`/door`): a rep on a good street books more often than a homeowner asks for quotes. */
 export const doorRateLimiter = createRateLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
 
+/** Instant quote: finding an address on the map is cheap, so it gets room for typos and retries. */
+export const instantLocateLimiter = createRateLimiter({ limit: 20, windowMs: 10 * 60 * 1000 });
+
+/** Instant quote: each measurement is a paid AI call, so a visitor gets a handful per 10 minutes. */
+export const instantQuoteLimiter = createRateLimiter({ limit: 6, windowMs: 10 * 60 * 1000 });
+
 /** Client IP from `x-forwarded-for` (first hop), falling back to `x-real-ip`, else "unknown". */
 export function clientIpFrom(headers: { get(name: string): string | null }): string {
   const xff = headers.get("x-forwarded-for");

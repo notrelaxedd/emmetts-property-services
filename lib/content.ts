@@ -337,6 +337,72 @@ export const content = {
     areaHeading: "Service area",
   },
 
+  // The snow page: lives at /snow, and becomes the home page when /admin/website says so.
+  snow: {
+    kicker: { name: siteConfig.name, place: "Northeast Ohio" },
+    headline: ["Snow", "removal"],
+    body: "Driveways and walks cleared after the snow, priced per push. Put in your address and see your price before you talk to anyone.",
+    trust: ["Locally owned and operated", "Priced per push", "See your price in under a minute"],
+    trustLabel: "Why customers hire us",
+    // Which service the "In season now" panel shows on this page, and what's ticked on the quote card.
+    featuredSlug: "snow-removal",
+    seo: {
+      title: "Snow Removal in Rocky River, Westlake, Bay Village & Lakewood",
+      description:
+        "Driveway and walkway snow removal for homes and businesses on Cleveland's west side, priced per push. Enter your address and see your price in under a minute.",
+    },
+  },
+
+  // The quote card: address → satellite → services → measured price → name and phone.
+  instantQuote: {
+    steps: ["Address", "Services", "Your price"],
+    address: {
+      title: "Where's the driveway?",
+      placeholder: "Start typing your address",
+      label: "Street address",
+      button: "Find my house",
+      note: "Free. No account, no email. About 30 seconds.",
+      finding: "Finding your address",
+    },
+    flying: { title: "Heading to your place", note: "Hang on, we're almost over your roof." },
+    services: {
+      title: "What do you need?",
+      button: "Get my price",
+      empty: "Pick at least one.",
+      change: "Wrong house? Change address",
+    },
+    analyzing: {
+      title: "Measuring your property",
+      steps: ["Finding your lot lines", "Measuring the driveway and walks", "Measuring the lawn and beds", "Working out your price"],
+    },
+    quote: {
+      title: "Your price",
+      totalLabel: "One-time work, all together",
+      unpriced: "We'll price it",
+      unpricedNote: "We couldn't measure this one from the air. Leave your number and we'll get you a price today.",
+      noneMeasured: "We couldn't get a clear look at your property from the air, so we'll price this one by hand. Leave your number and we'll get back to you today.",
+      fine: "Estimate from satellite photos of your property. We confirm the price with you before any work starts.",
+      formTitle: "Want it? Tell us who to call.",
+      name: "Name",
+      phone: "Phone",
+      button: "Hold my price",
+      sending: "Sending",
+      edit: "Change services",
+      demo: "Sample numbers: no AI key is set in this environment.",
+    },
+    done: {
+      title: (first: string) => `Got it, ${first}.`,
+      body: "We have your address and your price. One of us will call or text you shortly to set it up.",
+      again: "Price another address",
+    },
+    measured: {
+      driveway: "Driveway",
+      walks: "Walks",
+      lawn: "Lawn",
+      beds: "Beds",
+    },
+  },
+
   seo: {
     title: `${siteConfig.name} | Lawn Care, Fall Cleanup & Snow Removal in Northeast Ohio`,
     description:
