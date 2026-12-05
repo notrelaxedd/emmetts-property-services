@@ -15,7 +15,17 @@ export class AiConfigError extends Error {
   }
 }
 
-/** The configured model id. Haiku models are never allowed (plan: quality over cost for customer-facing drafts). */
+/**
+ * The website's instant quote measures a property on Haiku 5.5 (the owner's call: it runs on every
+ * visitor's address, so it has to be fast and cheap). It is the one task that names its own model;
+ * it uses the same ANTHROPIC_API_KEY as everything else.
+ */
+export const PROPERTY_MEASURE_MODEL = "claude-haiku-5-5";
+
+/**
+ * The configured model id for everything that does not name its own model. Haiku is never allowed
+ * here (plan: quality over cost for customer-facing drafts).
+ */
 export function resolveModel(env: Record<string, string | undefined> = process.env): string {
   const model = (env.ANTHROPIC_MODEL ?? "").trim() || DEFAULT_MODEL;
   if (/haiku/i.test(model)) {

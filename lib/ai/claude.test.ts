@@ -19,6 +19,7 @@ import {
   draftAd,
   draftMessage,
   estimateFromPhotos,
+  measureProperty,
   summarizeCustomRequest,
   withWorkerName,
 } from "./claude";
@@ -400,6 +401,20 @@ describe("model selection", () => {
       await expect(draftAd(fakeDb().db, { channel: "facebook", season: "fall", offer: "x" })).rejects.toBeInstanceOf(AiConfigError);
     }
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("measures a property on Haiku 5.5 with the shared key, whatever ANTHROPIC_MODEL says", async () => {
+    process.env.ANTHROPIC_MODEL = "claude-opus-5-5";
+    const measured = { driveway_sqft: 800, walkway_sqft: 100, lawn_sqft: 6000, beds_sqft: 200, roof_sqft: 1500, bush_count: 8, confidence: 0.7, notes: "Two-car driveway." };
+    create.mockResolvedValueOnce(toolResponse("submit_property_measurements", measured));
+    const f = fakeDb();
+    const out = await measureProperty(f.db, { image: null, frameFeet: 295, address: "1 Main St", lotAcres: 0.2, hasLotLines: false, auditor: { garage_cars: 2 } });
+    expect(out.driveway_sqft).toBe(800);
+    const params = create.mock.calls[0][0];
+    expect(params.model).toBe("claude-haiku-5-5");
+    expect(params.output_config).toEqual({ effort: "low" });
+    expect(ctorOpts[0]).toMatchObject({ apiKey: "test-key" });
+    expect(f.usageRows()[0]).toMatchObject({ task: "measure_property", model: "claude-haiku-5-5" });
   });
 
   it("requires ANTHROPIC_API_KEY", async () => {

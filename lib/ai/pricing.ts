@@ -30,7 +30,7 @@ export const PRICE_TABLE: Record<string, ModelPrice> = {
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
   "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
   "claude-sonnet-4-6": { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
-  // Haiku is refused at runtime (see client.ts); kept so historical or imported rows still price correctly.
+  // Haiku 5.5 runs the instant quote's property measurement only; it is refused as ANTHROPIC_MODEL (see client.ts).
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
   "claude-haiku-4-5": { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
 };
@@ -84,7 +84,7 @@ export function supportsForcedToolChoice(model: string): boolean {
 }
 
 /** Models that accept `output_config.effort` (the 5.x generation). Older models 400 on it. */
-const EFFORT_MODELS = [/^claude-sonnet-5/, /^claude-opus-5/, /^claude-fable-5/, /^claude-mythos-5/];
+const EFFORT_MODELS = [/^claude-sonnet-5/, /^claude-opus-5/, /^claude-fable-5/, /^claude-mythos-5/, /^claude-haiku-5/];
 
 export function supportsEffort(model: string): boolean {
   const id = normalizeModelId(model);

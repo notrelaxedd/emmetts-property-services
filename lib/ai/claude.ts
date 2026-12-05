@@ -17,7 +17,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CanvassDigest } from "../canvass/summary";
 import type { Database } from "../db/types";
-import { createMessage, resolveModel } from "./client";
+import { PROPERTY_MEASURE_MODEL, createMessage, resolveModel } from "./client";
 import { supportsEffort, supportsForcedToolChoice } from "./pricing";
 import {
   AD_SYSTEM_PROMPT,
@@ -146,6 +146,8 @@ type StructuredCall<T> = {
   /** Built after the cap check passes, so we never download photos we are not allowed to pay to analyse. */
   content: () => Promise<Anthropic.ContentBlockParam[]>;
   effort: "low" | "medium";
+  /** Run this one task on a named model instead of the site-wide ANTHROPIC_MODEL. */
+  model?: string;
   opts: AiCallOptions;
 };
 
@@ -163,7 +165,7 @@ async function runStructured<T>(call: StructuredCall<T>): Promise<T> {
     throw err;
   }
 
-  const model = resolveModel();
+  const model = call.model ?? resolveModel();
   let forced = supportsForcedToolChoice(model);
   const inputSchema = toToolInputSchema(schema);
 
@@ -501,6 +503,7 @@ export async function measureProperty(
       { type: "text" as const, text },
     ],
     effort: "low",
+    model: PROPERTY_MEASURE_MODEL,
     opts,
   });
 }
