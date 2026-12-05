@@ -193,12 +193,12 @@ export const content = {
     cta: "Get a quote",
     eyebrow: "No obligation",
     headline: ["Get your", "free quote"],
-    body: "Tell us about your yard and what you need. We'll look it over and call you with a price and a day. No pressure, and you can always call us instead.",
+    body: "Put in your address, pick what you need and see your price in about 30 seconds. No pressure, and you can always call us instead.",
     steps: {
       heading: "What happens next",
       items: [
-        "We look at your address and what you asked for.",
-        "We call you with your price and pick a day together.",
+        "We measure your property from a satellite photo and show you a price.",
+        "Leave your name and number, and we call to confirm it and pick a day.",
         "We show up and do the work. You pay by cash, check or card once it's done.",
       ],
     },
@@ -358,6 +358,8 @@ export const content = {
     steps: ["Address", "Services", "Your price"],
     address: {
       title: "Where's the driveway?",
+      /** On the year-round quote page, where the job isn't always snow. */
+      titleAnyService: "Where's the property?",
       placeholder: "Start typing your address",
       label: "Street address",
       button: "Find my house",

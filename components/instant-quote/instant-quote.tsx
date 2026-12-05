@@ -43,6 +43,17 @@ const STEP_MS = 1100;
 
 const STAGE_STEP: Record<Stage, number> = { address: 0, flying: 0, services: 1, analyzing: 2, quote: 2, done: 3 };
 
+/** utm_* tags on the page's address (a flyer or hanger QR code, an ad), read when the visitor leaves their number. */
+function utmFromAddressBar(): Record<string, string> | undefined {
+  const params = new URLSearchParams(window.location.search);
+  const out: Record<string, string> = {};
+  for (const k of ["source", "medium", "campaign", "content", "term"]) {
+    const v = params.get(`utm_${k}`);
+    if (v) out[k] = v.slice(0, 200);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 const sqft = (n: number) => `${Math.round(n).toLocaleString("en-US")} sq ft`;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -215,6 +226,7 @@ export function InstantQuote({ services, defaultServices = [], page, className }
         services: quote.lines.map((l) => l.slug),
         company: String(fd.get("company") ?? ""),
         page,
+        utm: utmFromAddressBar(),
       });
       if (!res.ok) {
         if (res.field) setFieldError({ [res.field]: res.error });
@@ -294,7 +306,7 @@ export function InstantQuote({ services, defaultServices = [], page, className }
           {stage === "address" && (
             <form onSubmit={submitAddress} noValidate>
               <h2 ref={headingRef} tabIndex={-1} className={heading}>
-                {copy.address.title}
+                {page === "/quote" ? copy.address.titleAnyService : copy.address.title}
               </h2>
               <label htmlFor="iq-street" className="sr-only">
                 {copy.address.label}

@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { CallLink } from "@/components/site/call-link";
 import { Headline } from "@/components/site/headline";
 import { Eyebrow } from "@/components/site/section-heading";
-import { QuoteForm } from "@/components/quote/quote-form";
-import { loadQuoteServices } from "@/components/quote/services-data";
-import { opsConfig } from "@/lib/config";
+import { InstantQuote } from "@/components/instant-quote/instant-quote";
+import { loadDoorServices } from "@/components/quote/services-data";
 import { content } from "@/lib/content";
 
 export const metadata: Metadata = {
@@ -15,11 +14,14 @@ export const metadata: Metadata = {
   openGraph: { url: "/quote" },
 };
 
-// Services come from Supabase per request, and `?service=` / utm_* change what renders.
+// Services come from Supabase per request, and `?service=` picks which one starts selected.
 export const dynamic = "force-dynamic";
+// The quote card's server actions (measuring the property) run on this route.
+export const maxDuration = 60;
 
 export default async function QuotePage({ searchParams }: { searchParams: { service?: string | string[] } }) {
-  const services = await loadQuoteServices();
+  // Every active service in the owner's order: the buttons on the quote card (the same card as the snow page).
+  const services = (await loadDoorServices()).map((s) => ({ slug: s.slug, name: s.name }));
   const requested = Array.isArray(searchParams.service) ? searchParams.service[0] : searchParams.service;
   const defaultService = requested && services.some((s) => s.slug === requested) ? requested : undefined;
   const { quote } = content;
@@ -59,15 +61,11 @@ export default async function QuotePage({ searchParams }: { searchParams: { serv
           </div>
         </div>
 
-        {/* A thin-ruled white sheet on the cream page, like the featured service panel on the home page. */}
-        <div className="border border-forest/15 bg-white px-5 py-8 sm:p-10 lg:col-span-7">
-          <QuoteForm
-            services={services}
-            defaultService={defaultService}
-            defaultSnow={requested === "snow-removal"}
-            verifyAddress={opsConfig.geocoder !== "none"}
-            turnstileSiteKey={opsConfig.turnstileSiteKey}
-          />
+        {/* The instant quote card: address, globe, services, price, then name and number. */}
+        <div className="lg:col-span-7">
+          <div className="mx-auto w-full max-w-[34rem] lg:ml-auto lg:mr-0">
+            <InstantQuote services={services} defaultServices={defaultService ? [defaultService] : []} page="/quote" />
+          </div>
         </div>
       </div>
     </section>

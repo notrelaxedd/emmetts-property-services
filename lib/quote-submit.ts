@@ -238,7 +238,7 @@ async function claimPendingPhoto(db: AdminClient, from: string, leadId: string, 
  * The flyer worker to credit with this lead: the QR redirect's utm tags, else the cookie from an
  * earlier scan (see app/f/[code]/route.ts). Never blocks the request.
  */
-async function flyerWorkerIdFor(db: AdminClient, utm: { source?: string; campaign?: string }): Promise<string | null> {
+export async function flyerWorkerIdFor(db: AdminClient, utm: { source?: string; campaign?: string }): Promise<string | null> {
   const code = attributedCode(utm, cookies().get(FLYER_COOKIE)?.value);
   if (!code) return null;
   try {

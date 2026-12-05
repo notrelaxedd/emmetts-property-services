@@ -1,11 +1,13 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { loadDoorServices } from "@/components/quote/services-data";
 import { measureProperty } from "@/lib/ai/claude";
 import { PROPERTY_MEASURE_MODEL } from "@/lib/ai/client";
 import type { PropertyItem } from "@/lib/ai/schemas";
+import { recordHangerBooking } from "@/lib/canvass/hanger-events";
+import { HANGER_COOKIE } from "@/lib/canvass/hangers";
 import { opsConfig } from "@/lib/config";
 import type { Lead } from "@/lib/db/types";
 import { geocode, haversineMiles } from "@/lib/geo";
@@ -22,6 +24,7 @@ import {
 import { getWebsiteConfig } from "@/lib/instant-quote/settings";
 import { enqueueTask, upsertCustomer } from "@/lib/ops";
 import { normalizePhone } from "@/lib/ops/phone";
+import { flyerWorkerIdFor } from "@/lib/quote-submit";
 import { clientIpFrom, instantLocateLimiter, instantQuoteLimiter, quoteRateLimiter } from "@/lib/rate-limit";
 import { localDate } from "@/lib/scheduler/time";
 import { siteConfig } from "@/lib/site-config";
@@ -305,6 +308,16 @@ const ClaimInput = z.object({
   company: z.string().max(200).optional(),
   /** The page they were on ("/snow", "/"), for the lead's source tags. */
   page: z.string().max(80).optional(),
+  /** utm_* tags from the page's address (a flyer or door-hanger QR, an ad), so the lead is credited like the old form's. */
+  utm: z
+    .object({
+      source: z.string().trim().max(200).optional(),
+      medium: z.string().trim().max(200).optional(),
+      campaign: z.string().trim().max(200).optional(),
+      content: z.string().trim().max(200).optional(),
+      term: z.string().trim().max(200).optional(),
+    })
+    .optional(),
 });
 
 export type ClaimResult = { ok: true; firstName: string } | { ok: false; error: string; field?: "name" | "phone" };
@@ -365,21 +378,30 @@ export async function claimInstantQuote(input: z.input<typeof ClaimInput>): Prom
     const { error: notesError } = await db.from("customers").update({ notes }).eq("id", customer.id);
     if (notesError) console.error(`[instant-quote] notes update failed (${customer.id}):`, notesError.message);
 
+    // Where they came from: the tags on the link they followed (flyer, hanger, ad), else just "the website".
+    const visitorUtm = Object.fromEntries(Object.entries(data.utm ?? {}).filter(([, v]) => !!v)) as Record<string, string>;
+    const utm = visitorUtm.source ? visitorUtm : { source: "instant-quote", medium: "website", content: (data.page ?? "").slice(0, 80) || undefined };
     const leadRow: Partial<Lead> = {
       customer_id: customer.id,
       source: "instant",
-      utm: { source: "instant-quote", medium: "website", content: (data.page ?? "").slice(0, 80) || undefined },
+      utm,
       requested_service_ids: picked.map((s) => s.id),
       custom_request: null,
       preferred_days: [],
       photo_paths: [],
       status: "new",
-      flyer_worker_id: null,
+      // The flyer worker whose QR code brought them (the link's tags, or the cookie from an earlier scan).
+      flyer_worker_id: await flyerWorkerIdFor(db, visitorUtm),
     };
     const { data: lead, error: leadError } = await db.from("leads").insert(leadRow).select("id").single();
     if (leadError || !lead) throw new Error(`lead insert: ${leadError?.message ?? "no row returned"}`);
 
     // Best effort from here: the lead is saved and the owner sees it.
+    try {
+      await recordHangerBooking(db, { utm: visitorUtm, cookie: cookies().get(HANGER_COOKIE)?.value ?? null, leadId: lead.id });
+    } catch (e) {
+      console.error(`[instant-quote] hanger attribution failed for lead ${lead.id}:`, e instanceof Error ? e.message : e);
+    }
     if (data.id) {
       const { error } = await db.from("instant_quotes").update({ name: data.name, phone: data.phone, lead_id: lead.id }).eq("id", data.id);
       if (error) console.error(`[instant-quote] could not link quote ${data.id} to lead ${lead.id}:`, error.message);
