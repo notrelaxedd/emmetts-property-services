@@ -3,6 +3,7 @@ import {
   BadgeDollarSign,
   CalendarClock,
   CalendarDays,
+  Landmark,
   Inbox,
   MapPinned,
   Megaphone,
@@ -28,6 +29,7 @@ export const adminNav: AdminNavItem[] = [
   { href: "/admin/employees", label: "Employees", icon: Users },
   { href: "/admin/customers", label: "Customers", icon: UserRound },
   { href: "/admin/money", label: "Money", icon: BadgeDollarSign },
+  { href: "/admin/books", label: "Books", icon: Landmark },
   { href: "/admin/autopilot", label: "Autopilot", icon: Rocket },
   { href: "/admin/fleet", label: "Fleet", icon: Activity },
 ]

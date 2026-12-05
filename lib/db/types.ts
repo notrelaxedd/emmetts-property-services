@@ -513,6 +513,39 @@ export type Expense = Base & {
   note: string | null;
 };
 
+/** One CSV statement uploaded on /admin/books. */
+export type BankImport = Base & {
+  filename: string;
+  row_count: number;
+  new_count: number;
+  imported_by: string | null;
+};
+
+export type BankLineStatus = "new" | "matched" | "set_aside";
+export type BankSetAside = "crew_pay" | "personal" | "transfer" | "other";
+
+/** One line on a bank statement. `amount` > 0 is money in, < 0 is money out. */
+export type BankTransaction = Base & {
+  import_id: string | null;
+  date: string;
+  description: string;
+  amount: number;
+  fingerprint: string;
+  status: BankLineStatus;
+  set_aside_as: BankSetAside | null;
+  /** "auto" for a sure match made on import, otherwise who checked it. */
+  matched_by: string | null;
+  matched_at: string | null;
+};
+
+/** What a bank line was checked against: a paid quote (`payment`) or an expense. */
+export type BankMatch = Base & {
+  transaction_id: string;
+  kind: "payment" | "expense";
+  ref_id: string;
+  amount: number;
+};
+
 export type AiUsage = Base & {
   task: string;
   model: string;
@@ -985,6 +1018,9 @@ export type Database = {
       sales_reps: Table<SalesRep>;
       commission_payouts: Table<CommissionPayout>;
       expenses: Table<Expense>;
+      bank_imports: Table<BankImport>;
+      bank_transactions: Table<BankTransaction>;
+      bank_matches: Table<BankMatch>;
       ai_usage: Table<AiUsage>;
       settings: Table<Settings>;
       fleet_workers: Table<FleetWorker>;
