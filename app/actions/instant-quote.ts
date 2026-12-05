@@ -218,8 +218,10 @@ export async function getInstantQuote(input: z.input<typeof QuoteInput>): Promis
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-      if (data?.measurements) {
-        measured = { m: data.measurements as unknown as PropertyMeasurements, notes: data.notes, lotAcres: data.lot_acres, items: data.breakdown?.items ?? [], reused: true };
+      // A measurement saved before the itemized list existed is measured again, so the owner gets the breakdown.
+      const items = data?.breakdown?.items ?? [];
+      if (data?.measurements && items.length > 0) {
+        measured = { m: data.measurements as unknown as PropertyMeasurements, notes: data.notes, lotAcres: data.lot_acres, items, reused: true };
       }
     } catch {
       /* table not there yet, or unreachable: measure fresh */

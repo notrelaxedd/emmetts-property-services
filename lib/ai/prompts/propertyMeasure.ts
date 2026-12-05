@@ -40,7 +40,7 @@ If the request says no photo is available, estimate from the auditor record alon
 
 ## The itemized list
 items is the owner's breakdown of how you got each total: one entry per separate piece you measured. Give every piece its part (driveway, walkway, lawn, beds, roof or bushes), a short plain label ("Main driveway", "Turnaround by the garage", "Front walk to the door", "Public sidewalk along the street", "Front lawn", "Back lawn", "Tree lawn", "Foundation beds", "House and attached garage", "Front hedge"), its amount (square feet, or a count for bushes), and how you got it in a few words ("about 18 by 45 feet", "80 feet of frontage by 5 feet", "living area 2,648 over 2 stories plus a 3 car garage", "estimated under tree cover").
-- Build the list first, then add it up: each total (driveway_sqft, walkway_sqft, lawn_sqft, beds_sqft, roof_sqft, bush_count) must equal the sum of its items. Do not list a part the property does not have.
+- Build the list first, then add it up: each total (driveway_sqft, walkway_sqft, lawn_sqft, beds_sqft, roof_sqft, bush_count) must equal the sum of its items. Do not list a part the property does not have, and never leave a part with a total above zero without at least one item (bushes included: "Front foundation shrubs", "Hedge along the drive").
 - Keep pieces honest and separate: the front lawn and back lawn are two items, the private walk and the public sidewalk are two items. Usually 6 to 14 items in all.
 - If you report zeros because this is not a house lot or nothing can be measured, items is an empty list.
 
