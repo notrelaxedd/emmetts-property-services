@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils"
 import { usd } from "../money/math"
 
 export const dynamic = "force-dynamic"
+// Importing a PDF statement waits on Claude to read it (app/admin/actions/books.ts importBankPdf).
+export const maxDuration = 300
 export const metadata = { title: "Books" }
 
 const ASIDE_LABEL: Record<BankSetAside, string> = { crew_pay: "Crew pay", personal: "Personal / owner", transfer: "Transfer", other: "Other" }
@@ -85,7 +87,7 @@ function Fold({ title, hint, children }: { title: string; hint?: React.ReactNode
 }
 
 /**
- * Books: import the bank's CSV statements and crosscheck every line against the site. Sure matches
+ * Books: import the bank's statements (PDF or CSV) and crosscheck every line against the site. Sure matches
  * (same amount, close date) are checked off on import; the rest wait under "Needs a look", where money
  * out becomes an expense in one tap and money in can mark an unpaid job paid.
  */
@@ -120,8 +122,9 @@ export default async function BooksPage() {
             <CardHeader>
               <CardTitle>Import a statement</CardTitle>
               <CardDescription>
-                On your bank&rsquo;s website, download transactions as CSV, then pick the file here. Importing the same days twice is safe: lines already here are skipped.
-                Only the date, description and amount of each line are saved.
+                Download a statement from your bank&rsquo;s website as a PDF (or as CSV, if your bank offers it), then pick the file here. Importing the same statement twice is
+                safe: lines already here are skipped. A PDF is read by the site&rsquo;s AI and checked against the statement&rsquo;s ending balance. Only the date, description and
+                amount of each line are saved.
               </CardDescription>
             </CardHeader>
             <CardContent>

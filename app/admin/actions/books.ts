@@ -3,17 +3,19 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { EXPENSE_CATEGORIES } from "@/app/admin/money/math"
+import { AiCapExceededError, AiConfigError, AiOutputError, AiRefusalError, MAX_STATEMENT_PDF_BYTES, readBankStatement } from "@/lib/ai/claude"
 import { actorOf } from "@/components/admin/inbox/server"
 import { requireOwner } from "@/lib/auth/session"
 import { loadSiteRecords } from "@/lib/bank/load"
 import { autoMatch } from "@/lib/bank/match"
-import { fingerprints, parseBankCsv } from "@/lib/bank/parse"
+import { fingerprints, parseBankCsv, type ParsedLine } from "@/lib/bank/parse"
+import { looksLikePdf, statementFingerprints, statementLines } from "@/lib/bank/pdf"
 import type { BankTransaction } from "@/lib/db/types"
 import { check, type Db } from "@/lib/ops/types"
 import { requireSupabaseAdmin } from "@/lib/supabase/admin"
 import { recordCashOrCheckPayment } from "./quotes"
 
-export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string }
+export type ActionResult = { ok: true; message?: string; warning?: string } | { ok: false; reason: string }
 
 const Id = z.string().uuid()
 const fail = (e: unknown): ActionResult => ({ ok: false, reason: e instanceof Error ? e.message : String(e) })
@@ -58,8 +60,33 @@ const ImportSchema = z.object({
 })
 
 /**
- * "Import statement" on /admin/books: reads the bank's CSV, saves the lines it hasn't seen before
- * (re-importing a statement adds nothing) and checks off the sure matches.
+ * Saves one statement's lines: the ones not seen before (by fingerprint), then checks off the sure
+ * matches. Returns the sentence the owner sees.
+ */
+async function saveStatement(db: Db, by: string, filename: string, lines: ParsedLine[], keys: string[], skipped: number): Promise<string> {
+  const batch = check(await db.from("bank_imports").insert({ filename, row_count: lines.length, imported_by: by }).select("id").single(), "save import")
+  if (!batch) throw new Error("Couldn't save the import.")
+  const rows = lines.map((l, i) => ({ import_id: batch.id, date: l.date, description: l.description, amount: l.amount, fingerprint: keys[i] }))
+  let added = 0
+  for (const part of chunks(rows, 400)) {
+    const saved = check(await db.from("bank_transactions").upsert(part, { onConflict: "fingerprint", ignoreDuplicates: true }).select("id"), "save bank lines") ?? []
+    added += saved.length
+  }
+  check(await db.from("bank_imports").update({ new_count: added }).eq("id", batch.id), "save import count")
+  const matched = await runAutoMatch(db)
+  revalidate()
+  const seen = lines.length - added
+  return (
+    `${added} new line${added === 1 ? "" : "s"}` +
+    (seen ? `, ${seen} already imported` : "") +
+    `. ${matched} checked off automatically.` +
+    (skipped ? ` ${skipped} row${skipped === 1 ? "" : "s"} without a date or amount skipped.` : "")
+  )
+}
+
+/**
+ * "Import statement" on /admin/books, for a CSV: reads the bank's file, saves the lines it hasn't seen
+ * before (re-importing a statement adds nothing) and checks off the sure matches.
  */
 export async function importBankCsv(input: z.input<typeof ImportSchema>): Promise<ActionResult> {
   const session = await requireOwner()
@@ -68,32 +95,47 @@ export async function importBankCsv(input: z.input<typeof ImportSchema>): Promis
   const read = parseBankCsv(parsed.data.text, { flip: parsed.data.flip })
   if (!read.ok) return { ok: false, reason: read.reason }
   try {
+    const message = await saveStatement(requireSupabaseAdmin(), actorOf(session), parsed.data.filename, read.lines, fingerprints(read.lines), read.skipped)
+    return { ok: true, message }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+const money = (n: number) => `$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+/**
+ * "Import statement" for a PDF (the form posts the file itself as `file`). Claude reads the lines off
+ * the statement (lib/ai/claude.ts), they are checked against the statement's beginning and ending
+ * balance, and from there it is the same as a CSV. A statement whose lines don't add up to its balances
+ * is still imported, with a warning saying by how much.
+ */
+export async function importBankPdf(form: FormData): Promise<ActionResult> {
+  const session = await requireOwner()
+  const file = form.get("file")
+  if (!(file instanceof File) || file.size === 0) return { ok: false, reason: "That file is empty." }
+  if (file.size > MAX_STATEMENT_PDF_BYTES) return { ok: false, reason: "That PDF is too big (4 MB at most). Download a shorter date range." }
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (!looksLikePdf(bytes)) return { ok: false, reason: "That file isn't a PDF." }
+  try {
     const db = requireSupabaseAdmin()
-    const batch = check(
-      await db.from("bank_imports").insert({ filename: parsed.data.filename, row_count: read.lines.length, imported_by: actorOf(session) }).select("id").single(),
-      "save import",
-    )
-    if (!batch) throw new Error("Couldn't save the import.")
-    const keys = fingerprints(read.lines)
-    const rows = read.lines.map((l, i) => ({ import_id: batch.id, date: l.date, description: l.description, amount: l.amount, fingerprint: keys[i] }))
-    let added = 0
-    for (const part of chunks(rows, 400)) {
-      const saved = check(await db.from("bank_transactions").upsert(part, { onConflict: "fingerprint", ignoreDuplicates: true }).select("id"), "save bank lines") ?? []
-      added += saved.length
-    }
-    check(await db.from("bank_imports").update({ new_count: added }).eq("id", batch.id), "save import count")
-    const matched = await runAutoMatch(db)
-    revalidate()
-    const seen = read.lines.length - added
+    const read = statementLines(await readBankStatement(db, bytes))
+    if (!read.ok) return { ok: false, reason: read.reason }
+    const message = await saveStatement(db, actorOf(session), file.name.slice(0, 200), read.lines, statementFingerprints(read.lines, read.last4), read.skipped)
+    if (read.balance.status === "agrees") return { ok: true, message: `${message} The lines add up to the statement's ending balance.` }
+    if (read.balance.status === "unknown") return { ok: true, message }
+    const { difference } = read.balance
     return {
       ok: true,
-      message:
-        `${added} new line${added === 1 ? "" : "s"}` +
-        (seen ? `, ${seen} already imported` : "") +
-        `. ${matched} checked off automatically.` +
-        (read.skipped ? ` ${read.skipped} row${read.skipped === 1 ? "" : "s"} without a date or amount skipped.` : ""),
+      message,
+      warning:
+        `The lines read from this PDF come to ${money(difference)} ${difference > 0 ? "more" : "less"} than the statement's ending balance, ` +
+        "so a line may be missing, doubled or have the wrong sign. Compare the lines under Needs a look with the statement, or remove it under Imported statements and import it again.",
     }
   } catch (e) {
+    if (e instanceof AiCapExceededError) return { ok: false, reason: "Reading a PDF uses the AI budget, and this month's is used up. Raise the cap in Settings and try again." }
+    if (e instanceof AiConfigError) return { ok: false, reason: "Reading a PDF needs the AI key (ANTHROPIC_API_KEY), which isn't set." }
+    if (e instanceof AiOutputError || e instanceof AiRefusalError) return { ok: false, reason: "Couldn't read that PDF. If it has a lot of pages, try one month at a time." }
     return fail(e)
   }
 }
