@@ -20,6 +20,7 @@ import {
   draftMessage,
   estimateFromPhotos,
   measureProperty,
+  readBankStatement,
   summarizeCustomRequest,
   withWorkerName,
 } from "./claude";
@@ -416,6 +417,26 @@ describe("model selection", () => {
     expect(params.output_config).toEqual({ effort: "low" });
     expect(ctorOpts[0]).toMatchObject({ apiKey: "test-key" });
     expect(f.usageRows()[0]).toMatchObject({ task: "measure_property", model: "claude-haiku-5-5" });
+  });
+
+  it("readBankStatement sends the PDF as a document, with room for a long answer", async () => {
+    const statement = {
+      account_kind: "bank",
+      account_last4: "4321",
+      opening_balance: 100,
+      closing_balance: 80,
+      lines: [{ date: "2026-11-05", description: "SHELL OIL", amount: -20 }],
+    };
+    create.mockResolvedValueOnce(toolResponse("submit_statement_lines", statement));
+    const f = fakeDb();
+    await expect(readBankStatement(f.db, new TextEncoder().encode("%PDF-1.7"))).resolves.toEqual(statement);
+    const params = create.mock.calls[0][0];
+    expect(params.max_tokens).toBe(20_000);
+    expect(params.messages[0].content[0]).toEqual({
+      type: "document",
+      source: { type: "base64", media_type: "application/pdf", data: Buffer.from("%PDF-1.7").toString("base64") },
+    });
+    expect(f.usageRows()[0]).toMatchObject({ task: "read_bank_statement" });
   });
 
   it("requires ANTHROPIC_API_KEY", async () => {

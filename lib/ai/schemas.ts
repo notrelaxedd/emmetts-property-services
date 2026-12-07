@@ -103,6 +103,19 @@ export const canvassSummarySchema = z.object({
 });
 export type CanvassSummaryOutput = z.infer<typeof canvassSummarySchema>;
 
+/**
+ * A bank statement PDF read into lines (lib/bank/pdf.ts turns these into bank lines). Deliberately loose per
+ * line: one odd row is dropped by the caller rather than failing, and paying to re-read, the whole statement.
+ */
+export const bankStatementOutputSchema = z.object({
+  account_kind: z.enum(["bank", "credit_card"]),
+  account_last4: z.string().nullable(),
+  opening_balance: z.number().nullable(),
+  closing_balance: z.number().nullable(),
+  lines: z.array(z.object({ date: z.string(), description: z.string(), amount: z.number() })).max(2000),
+});
+export type BankStatementOutput = z.infer<typeof bankStatementOutputSchema>;
+
 // ---------- JSON schema for tool input ----------
 
 export type ToolInputSchema = { type: "object"; properties: Record<string, unknown>; required?: string[]; [k: string]: unknown };

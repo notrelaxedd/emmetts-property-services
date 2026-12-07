@@ -23,6 +23,9 @@ import {
   AD_SYSTEM_PROMPT,
   AD_TOOL_DESCRIPTION,
   AD_TOOL_NAME,
+  BANK_STATEMENT_SYSTEM_PROMPT,
+  BANK_STATEMENT_TOOL_DESCRIPTION,
+  BANK_STATEMENT_TOOL_NAME,
   CANVASS_SUMMARY_SYSTEM_PROMPT,
   CANVASS_SUMMARY_TOOL_DESCRIPTION,
   CANVASS_SUMMARY_TOOL_NAME,
@@ -41,6 +44,7 @@ import {
 } from "./prompts";
 import {
   adOutputSchema,
+  bankStatementOutputSchema,
   canvassSummarySchema,
   customRequestOutputSchema,
   formatZodIssues,
@@ -51,6 +55,7 @@ import {
   type PropertyMeasureOutput,
   type AdDraft,
   type AiMessageKind,
+  type BankStatementOutput,
   type BusinessContext,
   type CanvassSummaryOutput,
   type CustomRequestSummary,
@@ -148,6 +153,8 @@ type StructuredCall<T> = {
   effort: "low" | "medium";
   /** Run this one task on a named model instead of the site-wide ANTHROPIC_MODEL. */
   model?: string;
+  /** For the rare task whose answer is long (a whole bank statement). Defaults to MAX_TOKENS. */
+  maxTokens?: number;
   opts: AiCallOptions;
 };
 
@@ -175,7 +182,7 @@ async function runStructured<T>(call: StructuredCall<T>): Promise<T> {
   for (let validationAttempt = 0; validationAttempt < 2; validationAttempt++) {
     const buildParams = (): Anthropic.MessageCreateParamsNonStreaming => ({
       model,
-      max_tokens: MAX_TOKENS,
+      max_tokens: call.maxTokens ?? MAX_TOKENS,
       // Static system prompt first, with a cache breakpoint (tools + system form the cached prefix).
       system: [{ type: "text", text: call.system, cache_control: { type: "ephemeral" } }],
       tools: [{ name: toolName, description: call.toolDescription, input_schema: inputSchema as Anthropic.Tool.InputSchema }],
@@ -504,6 +511,36 @@ export async function measureProperty(
     ],
     effort: "low",
     model: PROPERTY_MEASURE_MODEL,
+    opts,
+  });
+}
+
+/** Biggest statement PDF we send (the request, base64 and all, must stay well under the API's 32 MB). */
+export const MAX_STATEMENT_PDF_BYTES = 4 * 1024 * 1024;
+/**
+ * Room for a few hundred lines. Kept under ~21k: the SDK refuses a non-streaming request whose
+ * max_tokens could run past ten minutes.
+ */
+const STATEMENT_MAX_TOKENS = 20_000;
+
+/**
+ * Read a bank or credit card statement PDF into its transaction lines (Books → Import statement).
+ * The lines come back raw; lib/bank/pdf.ts cleans them and checks them against the statement's balances.
+ */
+export async function readBankStatement(db: Db, pdf: Uint8Array, opts: AiCallOptions = {}): Promise<BankStatementOutput> {
+  return runStructured({
+    db,
+    task: "read_bank_statement",
+    toolName: BANK_STATEMENT_TOOL_NAME,
+    toolDescription: BANK_STATEMENT_TOOL_DESCRIPTION,
+    schema: bankStatementOutputSchema,
+    system: BANK_STATEMENT_SYSTEM_PROMPT,
+    content: async () => [
+      { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: Buffer.from(pdf).toString("base64") } },
+      { type: "text" as const, text: `Copy every transaction on this statement and submit them with the ${BANK_STATEMENT_TOOL_NAME} tool.` },
+    ],
+    effort: "low",
+    maxTokens: STATEMENT_MAX_TOKENS,
     opts,
   });
 }

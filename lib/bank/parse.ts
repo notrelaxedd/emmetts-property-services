@@ -58,7 +58,7 @@ export function parseDate(raw: string): string | null {
   const s = raw.trim();
   let y: number, m: number, d: number;
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
-  const us = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})/.exec(s);
+  const us = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})(?!\d)/.exec(s);
   if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
   else if (us) [m, d, y] = [Number(us[1]), Number(us[2]), Number(us[3].length === 2 ? `20${us[3]}` : us[3])];
   else return null;
@@ -119,7 +119,7 @@ export function parseBankCsv(text: string, opts: { flip?: boolean } = {}): Parse
   if (!cols) {
     return {
       ok: false,
-      reason: "Couldn't find the Date, Description and Amount columns. Download the statement as CSV (not PDF) and try again.",
+      reason: "Couldn't find the Date, Description and Amount columns. Pick the statement as a PDF, or as a CSV with those columns.",
     };
   }
 

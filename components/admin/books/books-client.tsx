@@ -6,6 +6,7 @@ import {
   addExpenseFromLine,
   deleteBankImport,
   importBankCsv,
+  importBankPdf,
   markPaidFromLine,
   recheckBankLines,
   setLineAside,
@@ -20,6 +21,10 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { useToast } from "@/components/ui/toast"
 
 const MAX_BYTES = 3_500_000
+/** A PDF goes up whole (lib/ai/claude.ts MAX_STATEMENT_PDF_BYTES; Vercel caps a request at ~4.5 MB). */
+const MAX_PDF_BYTES = 4 * 1024 * 1024
+
+const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name)
 
 /** Runs a Books action and toasts what happened. */
 function useRun() {
@@ -30,60 +35,73 @@ function useRun() {
       const r = await fn()
       if (r.ok) {
         toast({ title: r.message ?? "Done", variant: "success", duration: 9000 })
+        // Stays up until dismissed: it is the only place the owner hears the statement didn't add up.
+        if (r.warning) toast({ title: "Check this statement", description: r.warning, variant: "destructive", duration: 0 })
         after?.()
       } else toast({ title: failTitle, description: r.reason, variant: "destructive", duration: 9000 })
     })
   return { pending, run }
 }
 
-/** Pick the bank's CSV and import it. The file is read in the browser and sent as text. */
+/**
+ * Pick the bank's statement and import it. A CSV is read in the browser and sent as text; a PDF is sent
+ * whole and read on the server.
+ */
 export function ImportForm() {
   const { toast } = useToast()
   const { pending, run } = useRun()
   const [file, setFile] = React.useState<File | null>(null)
   const [flip, setFlip] = React.useState(false)
   const input = React.useRef<HTMLInputElement>(null)
+  const pdf = file ? isPdf(file) : false
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!file) return
-    if (file.size > MAX_BYTES) {
+    if (file.size > (pdf ? MAX_PDF_BYTES : MAX_BYTES)) {
       toast({ title: "That file is too big", description: "Download a shorter date range and try again.", variant: "destructive" })
       return
     }
+    const done = () => {
+      setFile(null)
+      if (input.current) input.current.value = ""
+    }
+    if (pdf) {
+      const form = new FormData()
+      form.set("file", file)
+      run(() => importBankPdf(form), "Couldn't import that file", done)
+      return
+    }
     const text = await file.text()
-    run(
-      () => importBankCsv({ filename: file.name.slice(0, 200), text, flip }),
-      "Couldn't import that file",
-      () => {
-        setFile(null)
-        if (input.current) input.current.value = ""
-      },
-    )
+    run(() => importBankCsv({ filename: file.name.slice(0, 200), text, flip }), "Couldn't import that file", done)
   }
 
   return (
     <form onSubmit={submit} className="space-y-3">
       <div className="grid gap-1.5">
-        <Label htmlFor="bank-file">Statement file (CSV)</Label>
+        <Label htmlFor="bank-file">Statement file (PDF or CSV)</Label>
         <input
           ref={input}
           id="bank-file"
           type="file"
-          accept=".csv,text/csv"
+          accept=".pdf,application/pdf,.csv,text/csv"
           disabled={pending}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           className="block w-full rounded-md border border-ink/15 bg-white text-sm text-ink file:mr-3 file:h-11 file:cursor-pointer file:border-0 file:bg-ink/[0.06] file:px-4 file:font-medium file:text-ink"
         />
       </div>
-      <div className="flex items-center gap-2">
-        <Checkbox id="bank-flip" checked={flip} disabled={pending} onCheckedChange={(v) => setFlip(v === true)} />
-        <Label htmlFor="bank-flip" className="font-normal">
-          This is a credit card file (spending shows as positive numbers)
-        </Label>
-      </div>
+      {pdf ? (
+        <p className="text-sm text-ink-muted">Reading a PDF takes a minute or two. Keep this page open until it finishes.</p>
+      ) : (
+        <div className="flex items-center gap-2">
+          <Checkbox id="bank-flip" checked={flip} disabled={pending} onCheckedChange={(v) => setFlip(v === true)} />
+          <Label htmlFor="bank-flip" className="font-normal">
+            This is a credit card CSV (spending shows as positive numbers)
+          </Label>
+        </div>
+      )}
       <Button type="submit" disabled={pending || !file} className="h-11">
-        <Upload aria-hidden="true" /> {pending ? "Importing…" : "Import statement"}
+        <Upload aria-hidden="true" /> {pending ? (pdf ? "Reading the PDF…" : "Importing…") : "Import statement"}
       </Button>
     </form>
   )
