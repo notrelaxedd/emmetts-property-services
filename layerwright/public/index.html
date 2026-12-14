@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layerwright — 3D printing, design files and custom parts</title>
+  <meta name="description" content="Layerwright prints your parts, sells print-ready design files, and designs custom models to order. Upload a file for an instant price.">
+  <meta name="theme-color" content="#0c0e11">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <a class="sr" href="#app">Skip to content</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/" id="brand"></a>
+      <button class="btn ghost small menu-btn" id="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button>
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="/catalog">Catalog</a>
+        <a href="/print">Print my file</a>
+        <a href="/design">Custom design</a>
+        <a href="/materials">Materials</a>
+        <a href="/track">Track order</a>
+      </nav>
+      <div class="top-actions" id="top-actions"></div>
+    </div>
+  </header>
+  <main id="app" tabindex="-1"><div class="wrap page"><div class="skeleton"></div></div></main>
+  <footer>
+    <div class="wrap">
+      <div class="title-block">
+        <div>
+          <span class="tag">Title</span>
+          <a class="brand" href="/" id="brand-foot"></a>
+          <p>Parts, built a layer at a time. Upload a file for an instant price, buy print-ready designs, or have us draw the part you need.</p>
+        </div>
+        <div>
+          <span class="tag">Shop</span>
+          <a href="/catalog">Catalog</a>
+          <a href="/print">Print my file</a>
+          <a href="/design">Custom design</a>
+          <a href="/materials">Materials</a>
+        </div>
+        <div>
+          <span class="tag">Orders</span>
+          <a href="/track">Track an order</a>
+          <a href="/account">My account</a>
+          <a href="/account/library">My files</a>
+          <a href="/cart">Cart</a>
+        </div>
+        <div>
+          <span class="tag">Sheet</span>
+          <p class="mono">REV A · SCALE 1:1</p>
+          <p class="mono">UNITS MM</p>
+          <a href="/admin">Staff sign-in</a>
+        </div>
+      </div>
+      <div class="fine tag"><span>© <span id="year"></span> Layerwright</span><span>Made in layers</span></div>
+    </div>
+  </footer>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
