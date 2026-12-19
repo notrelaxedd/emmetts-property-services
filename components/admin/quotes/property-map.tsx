@@ -35,10 +35,10 @@ export function PropertyMap({ lat, lng, parcelId }: { lat: number | null; lng: n
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={urls.parcels} alt="" aria-hidden="true" className="absolute inset-0 size-full object-cover" />
           <span
-            className="absolute left-1/2 top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-destructive shadow"
+            className="absolute left-1/2 top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-true-white bg-destructive shadow"
             aria-hidden="true"
           />
-          <span className="absolute bottom-1 right-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white">Cuyahoga County GIS</span>
+          <span className="absolute bottom-1 right-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-true-white">Cuyahoga County GIS</span>
         </div>
       )}
       <p className="flex items-center justify-between gap-2 text-xs text-ink-muted">

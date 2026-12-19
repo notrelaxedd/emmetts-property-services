@@ -52,7 +52,7 @@ export function StatusTimeline({ quote, ownerCardAt }: { quote: Quote; ownerCard
           <span
             className={cn(
               "mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full",
-              s.state === "done" && "bg-brand-green text-ink",
+              s.state === "done" && "bg-brand-green text-on-green",
               s.state === "current" && "bg-ink text-white",
               s.state === "todo" && "border border-ink/25 text-ink-muted",
               s.state === "bad" && "bg-destructive text-destructive-foreground",

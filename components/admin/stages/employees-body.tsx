@@ -3,6 +3,7 @@ import { Users } from "lucide-react"
 import { EmployeesTable, type EmployeeRow } from "@/components/admin/employees/employees-table"
 import { EmployeesTabs } from "@/components/admin/employees/employees-tabs"
 import { InviteForm } from "@/components/admin/employees/invite-form"
+import { CrewInsights } from "@/components/admin/insights/crew"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { PageHeader } from "@/components/ui/page-header"
@@ -67,6 +68,7 @@ export async function EmployeesBody({ showRemoved }: { showRemoved: boolean }) {
     <div className="space-y-5">
       <PageHeader title="Employees" description="Crew, pay rates, hours this week and cash owed." />
       <EmployeesTabs active="crew" />
+      {data && data.rows.length ? <CrewInsights rows={data.rows} /> : null}
       <Card>
         <CardHeader>
           <CardTitle>Invite crew</CardTitle>

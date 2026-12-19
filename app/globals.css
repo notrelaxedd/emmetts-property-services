@@ -3,7 +3,50 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  /* Theme channels ("r g b") behind the Tailwind colors in tailwind.config.ts. These are the site's
+     light values; the owner console swaps them below. `.theme-light` brings them back for a printed
+     sheet or a customer-facing preview shown inside the console. */
+  :root,
+  .theme-light {
+    --c-white: 255 255 255;
+    --c-paper: 247 247 246;
+    --c-gray-light: 232 232 232;
+    --c-gray-mid: 191 193 192;
+    --c-gray-panel: 142 145 144;
+    --c-ink: 11 11 11;
+    --c-ink-body: 53 56 55;
+    --c-ink-muted: 86 90 89;
+    --c-brand-green: 101 196 53;
+    --c-brand-green-dark: 50 114 19;
+    --c-on-green: 11 11 11;
+    --c-sel: 11 11 11;
+    --c-sel-fg: 255 255 255;
+    /* Tailwind's own amber / red / blue / sky / orange steps. */
+    --c-amber-50: 255 251 235;
+    --c-amber-100: 254 243 199;
+    --c-amber-200: 253 230 138;
+    --c-amber-300: 252 211 77;
+    --c-amber-400: 251 191 36;
+    --c-amber-500: 245 158 11;
+    --c-amber-600: 217 119 6;
+    --c-amber-700: 180 83 9;
+    --c-amber-900: 120 53 15;
+    --c-amber-950: 69 26 3;
+    --c-red-50: 254 242 242;
+    --c-red-700: 185 28 28;
+    --c-blue-50: 239 246 255;
+    --c-blue-100: 219 234 254;
+    --c-blue-600: 37 99 235;
+    --c-blue-700: 29 78 216;
+    --c-blue-800: 30 64 175;
+    --c-blue-950: 23 37 84;
+    --c-sky-100: 224 242 254;
+    --c-sky-200: 186 230 253;
+    --c-sky-900: 12 74 110;
+    --c-sky-950: 8 47 73;
+    --c-orange-100: 255 237 213;
+    --c-orange-950: 67 20 7;
+
     /* shadcn/ui semantic tokens, expressed in the brand palette (HSL channels). */
     --background: 60 8% 97%; /* paper */
     --foreground: 0 0% 4%; /* ink */
@@ -21,10 +64,81 @@
     --input: 165 2% 34%; /* input borders need 3:1 against paper */
     --ring: 100 71% 26%; /* brand-green-dark */
     --radius: 1rem;
+  }
 
+  :root {
     --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
     --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
     --header-h: 4.5rem;
+  }
+
+  /* The owner console: black surfaces, green signal. Set on <html> (the shell carries `.theme-console`)
+     so dialogs, menus and toasts, which render outside the shell, wear it too. Screen only: anything
+     printed from the console comes out on white paper. */
+  @media screen {
+    html:has(.theme-console) {
+      color-scheme: dark;
+      --c-white: 10 16 12; /* #0A100C card surface */
+      --c-paper: 4 7 5; /* #040705 page */
+      --c-gray-light: 21 31 24; /* #151F18 quiet fill */
+      --c-gray-mid: 44 58 49; /* #2C3A31 */
+      --c-gray-panel: 94 109 100; /* #5E6D64 */
+      --c-ink: 237 245 239; /* #EDF5EF headings (17:1 on the surface) */
+      --c-ink-body: 193 205 197; /* #C1CDC5 (11.6:1) */
+      --c-ink-muted: 139 154 145; /* #8B9A91 (6.4:1) */
+      --c-brand-green: 47 214 95; /* #2FD65F signal green: fills, dots, bars */
+      --c-brand-green-dark: 92 230 134; /* #5CE686 the same green as text and borders (11.5:1) */
+      --c-on-green: 3 20 10; /* #03140A text on a green fill (9.9:1) */
+      --c-sel: 18 134 58; /* #12863A the chosen tab or chip, with white text (4.7:1) */
+      --c-sel-fg: 255 255 255;
+      /* Status tints turn inside out: dark washes, light text. */
+      --c-amber-50: 31 23 6;
+      --c-amber-100: 44 32 8;
+      --c-amber-200: 64 46 10;
+      --c-amber-300: 133 96 20;
+      --c-amber-400: 176 127 22;
+      --c-amber-500: 245 158 11;
+      --c-amber-600: 251 191 36;
+      --c-amber-700: 252 211 77;
+      --c-amber-900: 253 230 138;
+      --c-amber-950: 254 243 199;
+      --c-red-50: 46 16 16;
+      --c-red-700: 252 165 165;
+      --c-blue-50: 12 23 46;
+      --c-blue-100: 19 35 70;
+      --c-blue-600: 77 141 247;
+      --c-blue-700: 147 197 253;
+      --c-blue-800: 59 130 246;
+      --c-blue-950: 219 234 254;
+      --c-sky-100: 11 33 47;
+      --c-sky-200: 15 47 66;
+      --c-sky-900: 186 230 253;
+      --c-sky-950: 224 242 254;
+      --c-orange-100: 48 26 8;
+      --c-orange-950: 255 237 213;
+
+      --background: 140 27% 2%;
+      --foreground: 135 29% 95%;
+      --primary: 141 76% 30%; /* #12863A buttons: deep green, white text (4.7:1) */
+      --primary-foreground: 0 0% 100%;
+      --secondary: 138 19% 10%;
+      --secondary-foreground: 135 29% 95%;
+      --muted: 138 19% 10%;
+      --muted-foreground: 144 7% 57%;
+      --accent: 138 24% 12%;
+      --accent-foreground: 135 29% 95%;
+      --destructive: 0 86% 68%; /* #F56565, 6.3:1 on the surface */
+      --destructive-foreground: 0 60% 7%;
+      --border: 138 14% 20%;
+      --input: 140 10% 36%;
+      --ring: 137 67% 51%;
+      --radius: 0.75rem;
+    }
+  }
+
+  .theme-light {
+    color-scheme: light;
+    color: theme("colors.ink-body");
   }
 
   * {
@@ -99,6 +213,154 @@
     font-weight: 400; /* Anton ships a single heavy weight */
     line-height: 0.85;
     letter-spacing: -0.01em;
+  }
+}
+
+/* ---------- Owner console (black + green) ----------
+   Everything here sits under `.theme-console` (components/admin/shell.tsx) or is only used by it. */
+@layer components {
+  /* The page plane: black, a faint survey grid, and one green glow off the top corner. */
+  .console-plane {
+    background-color: theme("colors.paper");
+    background-image:
+      radial-gradient(60rem 28rem at 78% -10rem, rgb(47 214 95 / 0.13), transparent 70%),
+      linear-gradient(rgb(var(--c-ink) / 0.028) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--c-ink) / 0.028) 1px, transparent 1px);
+    background-size: auto, 44px 44px, 44px 44px;
+    background-attachment: fixed, scroll, scroll;
+  }
+  .console-rail {
+    background:
+      linear-gradient(180deg, rgb(47 214 95 / 0.07), transparent 16rem),
+      rgb(6 10 8 / 0.92);
+  }
+  /* Nav row: the open page is a lit green bar. */
+  .console-nav-link {
+    position: relative;
+    color: theme("colors.ink-body");
+  }
+  .console-nav-link:hover {
+    background: rgb(var(--c-ink) / 0.06);
+    color: theme("colors.ink");
+  }
+  .console-nav-link[aria-current="page"] {
+    color: #fff;
+    background: linear-gradient(90deg, #18a548 0%, #12863a 55%, rgb(18 134 58 / 0.55) 100%);
+    box-shadow:
+      0 0 0 1px rgb(92 230 134 / 0.35) inset,
+      0 8px 24px -10px rgb(47 214 95 / 0.75);
+  }
+  .console-nav-link[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    left: -0.75rem;
+    top: 0.5rem;
+    bottom: 0.5rem;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: theme("colors.brand-green-dark");
+    box-shadow: 0 0 12px 1px rgb(47 214 95 / 0.9);
+  }
+  /* The badge logo, cut out of a green gradient. */
+  .console-mark {
+    display: block;
+    aspect-ratio: 960 / 839;
+    background: linear-gradient(160deg, #7af0a0, #2fd65f 45%, #129640);
+    -webkit-mask: url("/logo-light.png") center / contain no-repeat;
+    mask: url("/logo-light.png") center / contain no-repeat;
+  }
+  /* A panel on the console: the dashboard's cards and chart frames. */
+  .console-panel {
+    position: relative;
+    border-radius: var(--radius);
+    border: 1px solid rgb(var(--c-ink) / 0.09);
+    background:
+      linear-gradient(180deg, rgb(var(--c-ink) / 0.035), transparent 7rem),
+      theme("colors.white");
+    box-shadow:
+      0 1px 0 rgb(var(--c-ink) / 0.05) inset,
+      0 18px 40px -28px rgb(0 0 0 / 0.9);
+  }
+  /* Mowing stripes, fading in from the left: the dashboard's header band. */
+  .console-stripes {
+    background-image: repeating-linear-gradient(
+      112deg,
+      rgb(47 214 95 / 0.2) 0 34px,
+      rgb(47 214 95 / 0.07) 34px 68px
+    );
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 85%);
+    mask-image: linear-gradient(90deg, transparent, #000 85%);
+  }
+  .console-panel-title {
+    font-family: var(--font-heading), Montserrat, system-ui, sans-serif;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: theme("colors.ink");
+  }
+  /* Big figures: the wordmark's face, proportional digits. */
+  .console-figure {
+    font-family: var(--font-heading), Montserrat, system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: theme("colors.ink");
+  }
+  /* Page titles inside the console. */
+  .theme-console .ui-page-title {
+    font-family: var(--font-heading), Montserrat, system-ui, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  /* Stat tiles pick up a lit top edge in the console. */
+  .theme-console .ui-stat {
+    background:
+      linear-gradient(180deg, rgb(47 214 95 / 0.07), transparent 4.5rem),
+      theme("colors.white");
+    box-shadow: 0 1px 0 rgb(92 230 134 / 0.22) inset;
+  }
+  .theme-console .ui-stat-value {
+    font-family: var(--font-heading), Montserrat, system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@media screen {
+  /* Thin dark scrollbars and a green text selection, console only. */
+  html:has(.theme-console) {
+    scrollbar-color: rgb(237 245 239 / 0.18) transparent;
+  }
+  html:has(.theme-console) ::selection {
+    background: rgb(47 214 95 / 0.85);
+    color: #03140a;
+  }
+  /* Map chrome (Leaflet draws its own white boxes): popups, tooltips and controls go dark. */
+  .theme-console .leaflet-popup-content-wrapper,
+  .theme-console .leaflet-popup-tip,
+  .theme-console .leaflet-tooltip,
+  .theme-console .leaflet-bar a,
+  .theme-console .leaflet-control-layers {
+    background: #0f1712;
+    color: #edf5ef;
+    border-color: rgb(237 245 239 / 0.14);
+  }
+  .theme-console .leaflet-tooltip::before {
+    border-top-color: #0f1712;
+    border-bottom-color: #0f1712;
+  }
+  .theme-console .leaflet-bar a:hover {
+    background: #17231b;
+  }
+  .theme-console .leaflet-container a.leaflet-popup-close-button {
+    color: #8b9a91;
+  }
+  .theme-console .leaflet-control-attribution {
+    background: rgb(4 7 5 / 0.7);
+    color: #8b9a91;
+  }
+  .theme-console .leaflet-control-attribution a {
+    color: #c1cdc5;
   }
 }
 

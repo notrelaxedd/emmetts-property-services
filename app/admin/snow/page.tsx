@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { MapPinOff, Snowflake } from "lucide-react"
+import { RoundInsights } from "@/components/admin/insights/rounds"
 import { loadSnowRows } from "@/components/admin/snow/load"
 import { AddSnowCustomerForm, PushButton } from "@/components/admin/snow/snow-client"
 import { SnowTabs } from "@/components/admin/snow/snow-tabs"
@@ -47,17 +48,19 @@ export default async function SnowPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Snow removal"
-        description={`${active.length} active · ${pushesMonth} push${pushesMonth === 1 ? "" : "es"} this month · ${usd(monthTotal)} billed this month`}
-      />
-      <Card className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3">
-        <p className="text-sm font-medium text-ink">Per-push total</p>
-        <p className="text-sm text-ink-body">
-          <span className="text-lg font-semibold text-ink">{usd(perPushTotal)}</span> per push across {active.length} active customer{active.length === 1 ? "" : "s"}
-        </p>
-      </Card>
+      <PageHeader title="Snow removal" description="Every driveway on the round, priced per push." />
       <SnowTabs active="customers" />
+      {data ? (
+        <RoundInsights
+          kind="snow"
+          stats={[
+            { label: "Driveways", value: active.length, hint: rows.length > active.length ? `${rows.length - active.length} paused` : "on the round" },
+            { label: "One full push", value: usd(perPushTotal), hint: `across ${active.length} active customer${active.length === 1 ? "" : "s"}` },
+            { label: "Pushes this month", value: pushesMonth, hint: "logged so far" },
+            { label: "Billed this month", value: usd(monthTotal), hint: "at each customer's price" },
+          ]}
+        />
+      ) : null}
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>Couldn&apos;t load snow: {error}</AlertDescription>

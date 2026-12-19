@@ -7,6 +7,7 @@ import { CommunicatorPicker } from "@/components/admin/customers/communicator-pi
 import { CustomerContactCard } from "@/components/admin/customers/customer-contact-card"
 import { CustomerEditForm } from "@/components/admin/customers/customer-edit-form"
 import { CustomersTabs } from "@/components/admin/customers/customers-tabs"
+import { CustomerInsights } from "@/components/admin/insights/customers"
 import { day, formatPhone, titleCase } from "@/components/admin/customers/format"
 import { LogInteractionForm } from "@/components/admin/customers/log-interaction-form"
 import { PriceLogTable } from "@/components/admin/customers/price-log-table"
@@ -112,12 +113,12 @@ function WhoFilters({
           aria-current={p.active ? "true" : undefined}
           className={cn(
             "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium transition-colors",
-            p.active ? "border-ink bg-ink text-white" : "border-ink/25 bg-white text-ink hover:bg-accent",
+            p.active ? "border-sel bg-sel text-sel-fg" : "border-ink/25 bg-white text-ink hover:bg-accent",
           )}
         >
           {p.label}
           {typeof p.count === "number" ? (
-            <span className={cn("rounded-full px-1.5 text-xs font-semibold tabular-nums", p.active ? "bg-brand-green text-ink" : "bg-gray-light text-ink")}>
+            <span className={cn("rounded-full px-1.5 text-xs font-semibold tabular-nums", p.active ? "bg-brand-green text-on-green" : "bg-gray-light text-ink")}>
               {p.count}
             </span>
           ) : null}
@@ -201,6 +202,7 @@ export async function CustomersBody({ q, who: whoRaw, variant = "page" }: { q: s
         />
       )}
       <CustomersTabs active="all" />
+      {!panel && !q && who.kind === "all" ? <CustomerInsights /> : null}
       <form method="get" action={panel ? "/admin" : undefined} className="flex max-w-xl gap-2" role="search">
         {panel ? <input type="hidden" name="stage" value="customers" /> : null}
         {whoParam(who) ? <input type="hidden" name="who" value={whoParam(who)!} /> : null}

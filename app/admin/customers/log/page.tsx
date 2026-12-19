@@ -123,7 +123,7 @@ export default async function PriceLogPage({ searchParams }: { searchParams: { q
               aria-current={s.key === show ? "page" : undefined}
               className={cn(
                 "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium transition-colors",
-                s.key === show ? "border-ink bg-ink text-white" : "border-ink/25 bg-white text-ink hover:bg-accent",
+                s.key === show ? "border-sel bg-sel text-sel-fg" : "border-ink/25 bg-white text-ink hover:bg-accent",
               )}
             >
               {s.label}

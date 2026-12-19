@@ -6,6 +6,7 @@ import {
   Globe,
   Inbox,
   Landmark,
+  LayoutDashboard,
   MapPinned,
   Megaphone,
   Rocket,
@@ -18,8 +19,9 @@ import {
 
 export type AdminNavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean; badge?: "pending" }
 
-/** Owner console navigation, in display order. Jobs is first: it is where `/admin` lands. */
+/** Owner console navigation, in display order. The dashboard is where `/admin` lands. */
 export const adminNav: AdminNavItem[] = [
+  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/schedule", label: "Jobs", icon: CalendarDays },
   { href: "/admin/inbox", label: "Inbox", icon: Inbox, badge: "pending" },
   { href: "/admin/ads", label: "Ads", icon: Megaphone },

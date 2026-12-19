@@ -4,6 +4,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Megaphone, Receipt, Wallet } fr
 import { dateTime } from "@/components/admin/inbox/format"
 import { DeleteJobButton } from "@/components/admin/money/delete-job-button"
 import { ProfitEditor } from "@/components/admin/money/profit-editor"
+import { MoneyMonthCharts } from "@/components/admin/insights/money-month"
 import { ExpenseForm, ExpensesTable } from "@/components/admin/money/expenses"
 import { PaidJobForm, type PaidJobCustomer } from "@/components/admin/money/paid-job-form"
 import { CollectActions } from "@/components/admin/stages/collect-actions"
@@ -320,6 +321,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: { mont
             <Stat label="Spent" value={usd(spent)} hint={spentParts.length ? spentParts.join(" · ") : "nothing yet"} />
             <Stat label="Kept" value={<Money n={data.summary.profit} />} hint="made minus spent" />
           </div>
+
+          <MoneyMonthCharts monthName={monthLabel(month)} weeks={data.weeks} summary={data.summary} expenses={data.expenses} />
 
           <h2 className="pt-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">Details</h2>
 

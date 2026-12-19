@@ -11,8 +11,8 @@ const badgeVariants = cva(
         default: "border-transparent bg-primary text-primary-foreground",
         secondary: "border-transparent bg-secondary text-secondary-foreground",
         outline: "border-ink/30 bg-transparent text-ink",
-        // Green fill with ink text (8:1).
-        success: "border-transparent bg-brand-green text-ink",
+        // Green fill with dark text (8:1).
+        success: "border-transparent bg-brand-green text-on-green",
         warning: "border-transparent bg-amber-200 text-amber-950",
         destructive: "border-transparent bg-destructive text-destructive-foreground",
       },
@@ -23,10 +23,11 @@ const badgeVariants = cva(
   }
 )
 
-export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement>, VariantProps<typeof badgeVariants> {}
 
+// A span, not a div: badges sit inside paragraphs, and a div there breaks hydration.
 function Badge({ className, variant, ...props }: BadgeProps) {
-  return <div className={cn(badgeVariants({ variant }), className)} {...props} />
+  return <span className={cn(badgeVariants({ variant }), className)} {...props} />
 }
 
 export { Badge, badgeVariants }

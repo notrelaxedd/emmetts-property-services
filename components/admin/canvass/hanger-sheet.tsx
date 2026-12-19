@@ -20,7 +20,7 @@ export function HangerSheet({ code, street, qrDataUrl, copy, phone, businessName
   return (
     <div
       id="hanger-sheet"
-      className="mx-auto flex bg-white text-ink shadow-md"
+      className="theme-light mx-auto flex bg-white text-ink shadow-md"
       style={{ width: "11in", height: "8.5in" }}
       aria-label={`Door hanger sheet for ${street}, code ${code}`}
     >

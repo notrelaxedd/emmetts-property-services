@@ -10,11 +10,11 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD",
 export function FleetPanel({ fleetSummary }: { fleetSummary?: FleetSummary }) {
   const { online, aiSpend } = fleetSummary ?? { online: 0, aiSpend: 0 }
   // Offline workers are not listed anywhere, so this is just the live count.
-  const dot = online > 0 ? "bg-brand-green" : "bg-gray-panel"
+  const dot = online > 0 ? "bg-brand-green shadow-[0_0_10px_2px_rgb(47_214_95/0.7)]" : "bg-gray-panel"
   return (
     <Link
       href="/admin/fleet"
-      className="block rounded-lg border border-ink/10 bg-white p-3 transition-colors hover:border-ink/30"
+      className="block rounded-lg border border-ink/10 bg-white/80 p-3 backdrop-blur transition-colors hover:border-brand-green/50"
     >
       <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
         <Cpu className="size-3.5" aria-hidden="true" />

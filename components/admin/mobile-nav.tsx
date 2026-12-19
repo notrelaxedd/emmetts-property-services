@@ -36,7 +36,7 @@ export function AdminMobileNav({
           ) : null}
         </button>
       </SheetTrigger>
-      <SheetContent side="left" className="flex w-72 flex-col gap-4 overflow-y-auto bg-paper p-4 pt-5">
+      <SheetContent side="left" className="console-rail flex w-72 flex-col gap-4 overflow-y-auto border-ink/10 p-4 pt-5">
         <SheetTitle className="text-base">Owner console</SheetTitle>
         <SheetDescription className="sr-only">Navigate the owner console</SheetDescription>
         <AdminNav pendingCount={pendingCount} onNavigate={() => setOpen(false)} />

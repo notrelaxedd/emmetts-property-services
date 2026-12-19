@@ -110,11 +110,11 @@ export function PlanForm({ defaultDate, base, baseLabel }: PlanFormProps) {
             <fieldset className="space-y-1.5">
               <legend className="text-sm font-medium text-ink">Start point</legend>
               <div className="flex flex-wrap gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-ink/20 px-3 py-1.5 text-sm has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-ink/20 px-3 py-1.5 text-sm has-[:checked]:border-sel has-[:checked]:bg-sel has-[:checked]:text-sel-fg">
                   <input type="radio" name="start-mode" className="sr-only" checked={startMode === "base"} onChange={() => setStartMode("base")} />
                   Use base
                 </label>
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-ink/20 px-3 py-1.5 text-sm has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-ink/20 px-3 py-1.5 text-sm has-[:checked]:border-sel has-[:checked]:bg-sel has-[:checked]:text-sel-fg">
                   <input type="radio" name="start-mode" className="sr-only" checked={startMode === "map"} onChange={() => setStartMode("map")} />
                   Click on the map
                 </label>

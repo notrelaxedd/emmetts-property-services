@@ -47,7 +47,7 @@ export function PhotoGallery({ photos, size = "md" }: { photos: Photo[]; size?: 
         ))}
       </ul>
       <Dialog open={index !== null} onOpenChange={(o) => !o && setIndex(null)}>
-        <DialogContent className="max-w-4xl bg-ink p-3 text-white">
+        <DialogContent className="max-w-4xl border-true-white/15 bg-black p-3 text-true-white">
           <DialogTitle className="sr-only">
             Photo {index !== null ? index + 1 : ""} of {photos.length}
           </DialogTitle>
@@ -62,7 +62,7 @@ export function PhotoGallery({ photos, size = "md" }: { photos: Photo[]; size?: 
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="text-white hover:bg-white/10 hover:text-white"
+                className="text-true-white hover:bg-true-white/10 hover:text-true-white"
                 onClick={() => setIndex((i) => (i === null ? 0 : (i - 1 + photos.length) % photos.length))}
               >
                 <ChevronLeft aria-hidden="true" /> Prev
@@ -74,7 +74,7 @@ export function PhotoGallery({ photos, size = "md" }: { photos: Photo[]; size?: 
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="text-white hover:bg-white/10 hover:text-white"
+                className="text-true-white hover:bg-true-white/10 hover:text-true-white"
                 onClick={() => setIndex((i) => (i === null ? 0 : (i + 1) % photos.length))}
               >
                 Next <ChevronRight aria-hidden="true" />
