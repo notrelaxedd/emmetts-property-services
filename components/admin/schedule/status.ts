@@ -26,14 +26,14 @@ export const STATUS_STYLE: Record<JobStatus, string> = {
   unscheduled: "border-2 border-dashed border-ink/30 bg-white text-ink",
   proposed: "border-2 border-amber-500 bg-amber-50 text-ink",
   crew_confirmed: "border-2 border-brand-green-dark bg-white text-ink",
-  booked: "border border-brand-green-dark bg-brand-green text-ink",
+  booked: "border border-brand-green-dark bg-brand-green text-on-green",
   in_progress: "border border-blue-800 bg-blue-600 text-white",
   done: "border border-gray-mid bg-gray-light text-ink-muted",
   cancelled: "border border-dashed border-ink/30 bg-white/70 text-ink-muted line-through",
 }
 
 export const HATCH_STYLE = {
-  backgroundImage: "repeating-linear-gradient(135deg, rgba(11,11,11,0.10) 0 5px, transparent 5px 10px)",
+  backgroundImage: "repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.12) 0 5px, transparent 5px 10px)",
 } as const
 
 /** Jobs in these states can't be dragged / moved. */

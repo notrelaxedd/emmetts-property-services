@@ -20,7 +20,7 @@ const buttonVariants = cva(
           "rounded-full border-[1.5px] border-forest bg-transparent font-heading font-semibold uppercase tracking-[0.14em] text-forest hover:bg-forest hover:text-cream active:scale-[0.98]",
         // Lime accent from the old flyer. The owner console's "Send via Stripe" button still uses it.
         "cta-green":
-          "rounded-full bg-brand-green font-display uppercase tracking-[0.03em] text-ink hover:bg-brand-green-dark hover:text-white active:scale-[0.98]",
+          "rounded-full bg-brand-green font-display uppercase tracking-[0.03em] text-on-green hover:bg-brand-green-dark hover:text-white active:scale-[0.98]",
       },
       size: {
         default: "h-9 px-4 py-2 text-sm",

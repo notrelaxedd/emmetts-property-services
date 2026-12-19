@@ -34,7 +34,7 @@ function FilterChips({ chips, value, onChange, className, "aria-label": ariaLabe
             onClick={() => onChange(chip.value)}
             className={cn(
               "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium transition-colors",
-              active ? "border-ink bg-ink text-white" : "border-ink/25 bg-white text-ink hover:bg-accent"
+              active ? "border-sel bg-sel text-sel-fg" : "border-ink/25 bg-white text-ink hover:bg-accent"
             )}
           >
             {chip.label}
@@ -42,7 +42,7 @@ function FilterChips({ chips, value, onChange, className, "aria-label": ariaLabe
               <span
                 className={cn(
                   "rounded-full px-1.5 text-xs font-semibold tabular-nums",
-                  active ? "bg-brand-green text-ink" : "bg-gray-light text-ink"
+                  active ? "bg-sel-fg/15 text-sel-fg" : "bg-gray-light text-ink"
                 )}
               >
                 {chip.count}

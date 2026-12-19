@@ -262,7 +262,7 @@ export function MapBoard({ date, today, initialFrom, houses, jobs, starts, base 
 function Key({ color, label }: { color: string; label: string }) {
   return (
     <li className="flex items-center gap-1.5">
-      <span className="inline-block size-3 rounded-full border border-white shadow" style={{ background: color }} aria-hidden="true" />
+      <span className="inline-block size-3 rounded-full border border-true-white shadow" style={{ background: color }} aria-hidden="true" />
       {label}
     </li>
   )

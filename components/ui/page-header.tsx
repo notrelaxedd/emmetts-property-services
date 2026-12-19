@@ -15,7 +15,7 @@ function PageHeader({ title, description, actions, as: Heading = "h1", className
   return (
     <header className={cn("flex flex-wrap items-start justify-between gap-3", className)} {...props}>
       <div className="min-w-0">
-        <Heading className="text-xl font-bold leading-tight tracking-tight text-ink sm:text-2xl">{title}</Heading>
+        <Heading className="ui-page-title text-xl font-bold leading-tight tracking-tight text-ink sm:text-2xl">{title}</Heading>
         {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

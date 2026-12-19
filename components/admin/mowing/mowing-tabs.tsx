@@ -21,7 +21,7 @@ export function MowingTabs({ active }: { active: MowingTabKey }) {
           aria-current={t.key === active ? "page" : undefined}
           className={cn(
             "inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 text-sm font-medium transition-colors",
-            t.key === active ? "border-ink bg-ink text-white" : "border-ink/25 bg-white text-ink hover:bg-accent",
+            t.key === active ? "border-sel bg-sel text-sel-fg" : "border-ink/25 bg-white text-ink hover:bg-accent",
           )}
         >
           {t.label}

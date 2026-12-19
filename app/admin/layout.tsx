@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { AdminShell } from "@/components/admin/shell"
 import type { FleetSummary } from "@/components/admin/fleet-panel"
 import { ToastProvider } from "@/components/ui/toast"
@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   title: { default: "Owner console", template: "%s | Owner console" },
   robots: { index: false, follow: false },
 }
+
+// The console is black: match the phone's browser bar to it (the site's default is paper).
+export const viewport: Viewport = { themeColor: "#040705" }
 
 // Always render per request: the sidebar counts must be live and the session is cookie-based.
 export const dynamic = "force-dynamic"

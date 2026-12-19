@@ -30,8 +30,8 @@ export function NavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
-        active ? "bg-ink text-white" : "text-ink hover:bg-ink/[0.06]"
+        "console-nav-link flex h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
+        active && "font-semibold",
       )}
     >
       {icon}
@@ -40,7 +40,7 @@ export function NavLink({
         <span
           className={cn(
             "min-w-5 rounded-full px-1.5 text-center text-xs font-bold leading-5 tabular-nums",
-            active ? "bg-brand-green text-ink" : "bg-ink text-white"
+            active ? "bg-true-white text-on-green" : "bg-brand-green text-on-green"
           )}
           aria-label={`${badge} pending`}
         >

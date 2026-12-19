@@ -1,5 +1,13 @@
 import type { Config } from "tailwindcss";
 
+/**
+ * A color that follows the current theme. The channels live in CSS variables (app/globals.css):
+ * the site's light values on :root, the owner console's black-and-green values under `.theme-console`.
+ */
+const themed = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
+const themedShades = (hue: string, shades: number[]) =>
+  Object.fromEntries(shades.map((n) => [n, themed(`${hue}-${n}`)]));
+
 const config: Config = {
   content: [
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -15,15 +23,29 @@ const config: Config = {
     extend: {
       colors: {
         // Brand tokens (from the flyer + logo)
-        "brand-green": "#65C435", // sampled from the logo ring; CTAs — use on ink (8.9:1) or as a fill with ink text
-        "brand-green-dark": "#327213", // same hue, darker: hover states, green text on light (5.9:1 on white, 4.8:1 on gray-light)
-        ink: "#0B0B0B", // headlines, buttons, pills
-        "ink-body": "#353837", // body copy — dark gray, not pure black
-        "ink-muted": "#565A59", // secondary copy (≥5.6:1 on paper and gray-light)
-        "gray-panel": "#8E9190", // dark diagonal panels
-        "gray-mid": "#BFC1C0", // mid diagonal panels
-        "gray-light": "#E8E8E8", // section backgrounds
-        paper: "#F7F7F6", // page background
+        // These follow the theme: the hex in each comment is the light (site) value. The owner console
+        // swaps them for its black-and-green set in globals.css.
+        "brand-green": themed("brand-green"), // #65C435, sampled from the logo ring; CTAs — use on ink (8.9:1) or as a fill with on-green text
+        "brand-green-dark": themed("brand-green-dark"), // #327213, same hue, darker: hover states, green text on light (5.9:1 on white, 4.8:1 on gray-light)
+        "on-green": themed("on-green"), // #0B0B0B, text on a solid brand-green fill
+        ink: themed("ink"), // #0B0B0B, headlines, buttons, pills
+        "ink-body": themed("ink-body"), // #353837, body copy — dark gray, not pure black
+        "ink-muted": themed("ink-muted"), // #565A59, secondary copy (≥5.6:1 on paper and gray-light)
+        "gray-panel": themed("gray-panel"), // #8E9190, dark diagonal panels
+        "gray-mid": themed("gray-mid"), // #BFC1C0, mid diagonal panels
+        "gray-light": themed("gray-light"), // #E8E8E8, section backgrounds
+        paper: themed("paper"), // #F7F7F6, page background
+        white: themed("white"), // #FFFFFF, card surfaces (and text on ink); the console's surface is near-black
+        "true-white": "#FFFFFF", // never themed: text over photos, maps and scrims
+        // The chosen tab / chip / checkbox: ink with white text on the site, green with dark text in the console.
+        sel: themed("sel"),
+        "sel-fg": themed("sel-fg"),
+        // Status tints (Tailwind's own values on the site). Only the shades the console uses are themed.
+        amber: themedShades("amber", [50, 100, 200, 300, 400, 500, 600, 700, 900, 950]),
+        red: themedShades("red", [50, 700]),
+        blue: themedShades("blue", [50, 100, 600, 700, 800, 950]),
+        sky: themedShades("sky", [100, 200, 900, 950]),
+        orange: themedShades("orange", [100, 950]),
 
         // Marketing-site palette, from the 2026 badge (assets/logo-source-2026.webp): one deep green on
         // near-white, with the badge's three small season glyphs as the only other colors.

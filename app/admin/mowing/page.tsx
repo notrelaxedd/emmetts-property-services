@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { MapPinOff, Sprout } from "lucide-react"
+import { RoundInsights } from "@/components/admin/insights/rounds"
 import { loadMowRows } from "@/components/admin/mowing/load"
 import { AddMowCustomerForm, CutButton } from "@/components/admin/mowing/mowing-client"
 import { MowingTabs } from "@/components/admin/mowing/mowing-tabs"
@@ -47,11 +48,19 @@ export default async function MowingPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Mowing"
-        description={`${active.length} lawns · ${dueLeft} still to cut this week · about ${usd(weekly)}/week · ${usd(monthTotal)} cut this month`}
-      />
+      <PageHeader title="Mowing" description="Every lawn on the round, what's due this week and what's been cut." />
       <MowingTabs active="customers" />
+      {data ? (
+        <RoundInsights
+          kind="mowing"
+          stats={[
+            { label: "Lawns", value: active.length, hint: rows.length > active.length ? `${rows.length - active.length} paused` : "on the round" },
+            { label: "Still to cut", value: dueLeft, hint: "due this week" },
+            { label: "A full week", value: usd(weekly), hint: "if every lawn is cut on schedule" },
+            { label: "Cut this month", value: usd(monthTotal), hint: `${rows.reduce((a, r) => a + r.monthCuts, 0)} cuts logged` },
+          ]}
+        />
+      ) : null}
       {data ? (
         <p className={data.inSeason ? "text-sm text-ink-muted" : "rounded-md border border-amber-400 bg-amber-100 px-3 py-2 text-sm text-amber-950"}>
           {data.inSeason ? "Season: " : "Off season. Nothing is due until the season starts. Season: "}
